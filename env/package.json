@@ -1,17 +1,14 @@
 {
-  "name": "@musca/env",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "serve": "bun run src/sitegen/server.ts",
-    "explore": "bun run src/explore.ts",
-    "check": "tsc --noEmit"
-  },
-  "dependencies": {
-    "puppeteer-core": "^25.19.0"
-  },
-  "devDependencies": {
-    "bun-types": "^1.4.5",
-    "typescript": "^7.0.2"
-  }
+	"name": "@musca/env",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"serve": "bun run src/sitegen/server.ts",
+		"explore": "bun run src/explore.ts",
+		"check": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"bun-types": "^1.4.5",
+		"typescript": "^7.0.2"
+	}
 }

@@ -3,7 +3,6 @@
 ## Observation
 
 A page is a graph of elements, not pixels and not HTML. Each node carries:
-
 - `role`: from the tag, the ARIA role, or how it behaves (an element with a click handler or a
   pointer cursor is clickable even without a role)
 - `name`: the accessible name (aria-label, label, placeholder, text, title, alt)
@@ -26,21 +25,20 @@ finite.
 
 ## Model
 
-| Part | Input → output |
-| --- | --- |
-| Encoder | element graph + requests → latent `z` (graph transformer) |
-| Dynamics | `(z, action)` → next `z`, plus "did the page change" and "is this reversible" |
-| Value | `(z, goal)` → distance to the goal |
-| Policy prior | `(z, goal)` → which actions are worth searching |
-| Planner | MCTS over the dynamics model; one real action per decision |
+| Part         | Input → output                                                                |
+| ------------ | ----------------------------------------------------------------------------- |
+| Encoder      | element graph + requests → latent `z` (graph transformer)                     |
+| Dynamics     | `(z, action)` → next `z`, plus "did the page change" and "is this reversible" |
+| Value        | `(z, goal)` → distance to the goal                                            |
+| Policy prior | `(z, goal)` → which actions are worth searching                               |
+| Planner      | MCTS over the dynamics model; one real action per decision                    |
 
-Following *Web Agents with World Models* (ICLR 2025), the dynamics target is what changed
+Following _Web Agents with World Models_ (ICLR 2025), the dynamics target is what changed
 between pages, not the whole next page.
 
 ## Data
 
 All of it labels itself:
-
 1. **Procedural sites** (`env/src/sitegen`): seeded sites with randomised labels (English and
    Arabic synonyms), layouts, nesting, clickable styles, field sets, submit gates, login
    requirements and session expiry. The server keeps the true state, so every goal is checked
@@ -64,7 +62,6 @@ several users' observations agree with the model's predictions, which also limit
 ## First experiment
 
 Held-out procedural sites, three task families from a real failure log:
-
 1. **Hidden submit**: the submit control is hidden, disabled, or errors until every required
    field is filled.
 2. **Wrong start**: the episode starts on a random page, away from the goal.
