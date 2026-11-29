@@ -45,5 +45,15 @@ Chrome comes from `BUN_CHROME_PATH` or `~/.cache/puppeteer/chrome/*`, driven hea
 ```bash
 cd env && bun install
 bun run serve                                  # procedural sites on http://localhost:4917/s/<seed>/
-bun run explore --sites 20 --steps 30          # random exploration into data/episodes.jsonl
+bun run explore --sites 20 --steps 30          # Go-Explore over procedural sites into data/episodes.jsonl
+```
+
+## Benchmark
+
+MiniWoB++ (MIT, 130 tasks with programmatic rewards) runs in the same harness, so results are
+comparable with published web agents.
+
+```bash
+./scripts/fetch-miniwob.sh                     # pinned checkout into vendor/ (not committed)
+cd env && bun run src/miniwob/run.ts --episodes 5 --tasks all
 ```
