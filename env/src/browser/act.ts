@@ -36,7 +36,9 @@ function replay(method: string, path: string, body: string | null) {
 		method,
 		headers: body ? { "content-type": "application/json" } : undefined,
 		body: body ?? undefined,
-	}).then((r) => r.status);
+	})
+		.then((r) => r.status)
+		.catch((err: Error) => `request failed: ${err.message}`);
 }
 
 const failure = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -67,7 +69,8 @@ async function perform(v: View, action: Action): Promise<{ error: string | null;
 		case "request": {
 			const req = v.requests[action.index];
 			if (!req) return { error: `no request ${action.index}`, status: null };
-			return { error: null, status: await evaluate<number>(v, js(replay, req.method, req.path, req.body)) };
+			const status = await evaluate<number | string>(v, js(replay, req.method, req.path, req.body));
+			return typeof status === "string" ? { error: status, status: null } : { error: null, status };
 		}
 	}
 }

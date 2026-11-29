@@ -91,11 +91,11 @@ function remember(seen: Request[], entry: Request) {
 export async function settle(v: View, timeoutMs = 2500): Promise<void> {
 	const start = performance.now();
 	let quietSince = performance.now();
-	await sleep(50);
+	await sleep(30);
 	while (performance.now() - start < timeoutMs) {
 		await sleep(25);
 		if (v.view.loading || v.inflight() > 0) quietSince = performance.now();
-		else if (performance.now() - quietSince >= 150) return;
+		else if (performance.now() - quietSince >= 80) return;
 	}
 }
 

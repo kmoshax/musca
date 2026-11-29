@@ -4,6 +4,8 @@ import { parseArgs } from "node:util";
 import { type Action, act, type Outcome } from "./browser/act";
 import { type Observation, observe } from "./browser/observe";
 import { evaluate, openView, settle, type View } from "./browser/view";
+import { type Archive, type Cell, chooseCell, remember } from "./policy/archive";
+import { candidates, chooseNovel, type Novelty, novelty, stateKey } from "./policy/novelty";
 import { PORT, startServer } from "./sitegen/server";
 import { makeSite, pick, type Rng, rng, type Site } from "./sitegen/site";
 import type { Session } from "./sitegen/state";
@@ -12,15 +14,33 @@ import { ADJECTIVES, NOUNS } from "./sitegen/vocab";
 const { values } = parseArgs({
 	options: {
 		sites: { type: "string", default: "20" },
-		steps: { type: "string", default: "30" },
+		episodes: { type: "string", default: "8" },
+		steps: { type: "string", default: "15" },
 		seed: { type: "string", default: "1" },
+		parallel: { type: "string", default: "4" },
 		out: { type: "string", default: "../data/episodes.jsonl" },
 	},
 });
 
-type Step = { obs: Observation; state: Session; action: Action; outcome: Outcome };
+type Step = { obs: Observation; state: Session; action: Action; key: string; outcome: Outcome };
 
-const CLICKABLE = new Set(["link", "button", "clickable", "checkbox", "switch"]);
+type Explorer = {
+	site: Site;
+	r: Rng;
+	hints: string[];
+	texts: string[];
+	memory: Novelty;
+	archive: Archive;
+	replayMisses: number;
+};
+
+function explorer(seed: number): Explorer {
+	const site = makeSite(seed);
+	const r = rng(seed ^ 0x9e3779b9);
+	const hints = [site.creds.user, site.creds.pass];
+	const texts = [...hints, pick(r, ADJECTIVES), pick(r, NOUNS), String(5 + Math.floor(r() * 500))];
+	return { site, r, hints, texts, memory: novelty(), archive: new Map(), replayMisses: 0 };
+}
 
 async function sessionState(v: View, site: Site): Promise<Session> {
 	const { cookies } = await v.view.cdp<{ cookies: { name: string; value: string }[] }>("Network.getCookies", {
@@ -32,32 +52,6 @@ async function sessionState(v: View, site: Site): Promise<Session> {
 	if (!res.ok) throw new Error(`state for site ${site.seed}: ${res.status} ${await res.text()}`);
 	const { site: _site, ...state } = (await res.json()) as Session & { site: Site };
 	return state;
-}
-
-function textFor(r: Rng, site: Site): string {
-	return pick(r, [
-		site.creds.user,
-		site.creds.pass,
-		pick(r, ADJECTIVES),
-		pick(r, NOUNS),
-		`${pick(r, ADJECTIVES)} ${pick(r, NOUNS)}`,
-		String(5 + Math.floor(r() * 500)),
-	]);
-}
-
-function randomAction(r: Rng, site: Site, obs: Observation): Action {
-	const clicks = obs.nodes.filter((n) => CLICKABLE.has(n.role) && !n.disabled);
-	const fields = obs.nodes.filter((n) => n.role === "textbox" || n.role === "searchbox");
-	const selects = obs.nodes.filter((n) => n.role === "combobox" && n.options && n.options.length > 1);
-	const roll = r();
-	if (roll < 0.3 && fields.length) return { kind: "type", node: pick(r, fields).id, text: textFor(r, site) };
-	if (roll < 0.42 && selects.length) {
-		const sel = pick(r, selects);
-		return { kind: "select", node: sel.id, option: pick(r, (sel.options ?? []).slice(1)) };
-	}
-	if (roll < 0.5 && obs.requests.length) return { kind: "request", index: Math.floor(r() * obs.requests.length) };
-	if (roll < 0.54 || !clicks.length) return { kind: "back" };
-	return { kind: "click", node: pick(r, clicks).id };
 }
 
 async function open(v: View, url: string, expect: string) {
@@ -74,40 +68,70 @@ async function open(v: View, url: string, expect: string) {
 	throw new Error(`could not open ${url}`);
 }
 
-async function episode(v: View, seed: number, steps: number) {
-	const site = makeSite(seed);
-	const r = rng(seed ^ 0x9e3779b9);
-	const starts = ["/", "/items", "/new", "/settings", "/login", `/items/${pick(r, site.items).id}`];
-	const start = pick(r, starts);
-	await v.view.cdp("Network.clearBrowserCookies");
-	await open(v, `http://localhost:${PORT}/s/${seed}${start}`, `/s/${seed}/`);
+async function replay(v: View, ex: Explorer, cell: Cell): Promise<string[]> {
+	const done: string[] = [];
+	for (const key of cell.path) {
+		const obs = await observe(v);
+		const found = candidates(obs, ex.texts).find((c) => c.key === key);
+		if (!found) {
+			ex.replayMisses++;
+			break;
+		}
+		await act(v, found.action);
+		done.push(key);
+	}
+	return done;
+}
+
+async function episode(v: View, ex: Explorer, n: number, steps: number) {
+	const { site, r, hints, texts, memory, archive } = ex;
+	const cell = chooseCell(r, archive);
+	const start = cell?.start ?? pick(r, ["/", "/items", "/new", "/settings", "/login"]);
+	await v.view.cdp("Network.deleteCookies", {
+		name: `sid${site.seed}`,
+		url: `http://localhost:${PORT}/s/${site.seed}/`,
+	});
+	await open(v, `http://localhost:${PORT}/s/${site.seed}${start}`, `/s/${site.seed}/`);
+	const path = cell ? await replay(v, ex, cell) : [];
+	const replayed = path.length;
 	const record: Step[] = [];
 	for (let i = 0; i < steps; i++) {
 		const obs = await observe(v);
 		const state = await sessionState(v, site);
-		const action = randomAction(r, site, obs);
-		const outcome = await act(v, action);
-		record.push({ obs, state, action, outcome });
+		const key = stateKey(obs, hints);
+		remember(archive, key, start, path);
+		const chosen = chooseNovel(r, memory, key, candidates(obs, texts));
+		const outcome = await act(v, chosen.action);
+		path.push(chosen.key);
+		record.push({ obs, state, action: chosen.action, key: chosen.key, outcome });
 	}
-	return { seed, start, site, steps: record, final: { obs: await observe(v), state: await sessionState(v, site) } };
+	const final = { obs: await observe(v), state: await sessionState(v, site) };
+	remember(archive, stateKey(final.obs, hints), start, path);
+	return { seed: site.seed, episode: n, start, replayed, site, steps: record, final };
 }
 
 const server = startServer();
-const out = Bun.file(values.out);
 mkdirSync(dirname(values.out), { recursive: true });
-const writer = out.writer();
-const first = Number(values.seed);
-const count = Number(values.sites);
+const writer = Bun.file(values.out).writer();
+const seeds = Array.from({ length: Number(values.sites) }, (_, i) => Number(values.seed) + i);
 const t0 = performance.now();
-for (let seed = first; seed < first + count; seed++) {
-	const v = await openView();
-	const ep = await episode(v, seed, Number(values.steps)).finally(() => v.view.close());
-	writer.write(`${JSON.stringify(ep)}\n`);
-	const reached = ep.final.state;
-	console.log(
-		`site ${seed} start ${ep.start}: authed=${reached.authed} expired=${reached.expired} saved=${reached.saved.length} created=${reached.created.length} query=${reached.lastQuery ?? "-"} errors=${ep.steps.filter((s) => s.outcome.error).length}`,
-	);
+
+async function exploreSite(seed: number) {
+	const ex = explorer(seed);
+	for (let n = 0; n < Number(values.episodes); n++) {
+		const v = await openView();
+		const ep = await episode(v, ex, n, Number(values.steps)).finally(() => v.view.close());
+		writer.write(`${JSON.stringify(ep)}\n`);
+	}
+	console.log(`site ${seed}: ${ex.archive.size} states, ${ex.replayMisses} replays cut short`);
 }
+
+const queue = [...seeds];
+await Promise.all(
+	Array.from({ length: Number(values.parallel) }, async () => {
+		for (let seed = queue.shift(); seed !== undefined; seed = queue.shift()) await exploreSite(seed);
+	}),
+);
 await writer.end();
-console.log(`${count} episodes in ${((performance.now() - t0) / 1000).toFixed(1)}s → ${values.out}`);
+console.log(`${seeds.length} sites in ${((performance.now() - t0) / 1000).toFixed(1)}s → ${values.out}`);
 server.stop(true);
