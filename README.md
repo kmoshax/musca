@@ -26,11 +26,11 @@ works out the steps itself instead of following a script someone wrote.
 
 ## Layout
 
-| Path | What |
-| --- | --- |
-| `env/` | Bun + TypeScript. Procedural sites, page observation, actions, transition recording |
-| `model/` | Python + PyTorch. Encoder, dynamics, value, planner (next) |
-| `docs/design.md` | The design and the first experiment |
+| Path             | What                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `env/`           | Bun + TypeScript. Procedural sites, page observation, actions, transition recording |
+| `model/`         | Python + PyTorch. Encoder, dynamics, value, planner (next)                          |
+| `docs/design.md` | The design and the first experiment                                                 |
 
 ## First experiment
 
@@ -38,6 +38,9 @@ Train only on procedural sites, then test on held-out sites for three failures t
 real production log: a form that hides its submit button until a required field is filled,
 a task that starts on the wrong page, and a session that expires mid-task. Success on sites
 the model never saw is the evidence of understanding rather than memorisation.
+
+Chrome comes from `BUN_CHROME_PATH` or `~/.cache/puppeteer/chrome/*`, driven headless through
+`Bun.WebView` (DevTools over a pipe, no open port).
 
 ```bash
 cd env && bun install

@@ -1,0 +1,80 @@
+import { evaluate, settle, type View } from "./view";
+
+export type Action =
+	| { kind: "click"; node: number }
+	| { kind: "type"; node: number; text: string }
+	| { kind: "select"; node: number; option: string }
+	| { kind: "back" }
+	| { kind: "request"; index: number };
+
+export type Outcome = { error: string | null; status: number | null; navigated: boolean };
+
+const target = (node: number) => `[data-musca="${node}"]`;
+const js = (fn: (...args: never[]) => unknown, ...args: unknown[]) =>
+	`(${fn.toString()})(${args.map((a) => JSON.stringify(a)).join(",")})`;
+
+function clearField(selector: string) {
+	const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+	if (!el || !("value" in el)) return `${selector} takes no text`;
+	el.select();
+	return null;
+}
+
+function chooseOption(selector: string, option: string) {
+	const el = document.querySelector(selector);
+	if (!(el instanceof HTMLSelectElement)) return `${selector} is not a select`;
+	const opt = [...el.options].find((o) => o.text === option);
+	if (!opt) return `${selector} has no option ${option}`;
+	el.value = opt.value;
+	el.dispatchEvent(new Event("input", { bubbles: true }));
+	el.dispatchEvent(new Event("change", { bubbles: true }));
+	return null;
+}
+
+function replay(method: string, path: string, body: string | null) {
+	return fetch(path, {
+		method,
+		headers: body ? { "content-type": "application/json" } : undefined,
+		body: body ?? undefined,
+	}).then((r) => r.status);
+}
+
+const failure = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+async function perform(v: View, action: Action): Promise<{ error: string | null; status: number | null }> {
+	switch (action.kind) {
+		case "click":
+			return v.view
+				.click(target(action.node), { timeout: 1500 })
+				.then(() => ({ error: null, status: null }))
+				.catch((err) => ({ error: `click: ${failure(err)}`, status: null }));
+		case "type": {
+			const click = await v.view.click(target(action.node), { timeout: 1500 }).catch((err) => failure(err));
+			if (typeof click === "string") return { error: `type: ${click}`, status: null };
+			const cleared = await evaluate<string | null>(v, js(clearField, target(action.node)));
+			if (cleared) return { error: cleared, status: null };
+			await v.view.type(action.text);
+			return { error: null, status: null };
+		}
+		case "select":
+			return {
+				error: await evaluate<string | null>(v, js(chooseOption, target(action.node), action.option)),
+				status: null,
+			};
+		case "back":
+			await evaluate(v, "history.back()");
+			return { error: null, status: null };
+		case "request": {
+			const req = v.requests[action.index];
+			if (!req) return { error: `no request ${action.index}`, status: null };
+			return { error: null, status: await evaluate<number>(v, js(replay, req.method, req.path, req.body)) };
+		}
+	}
+}
+
+export async function act(v: View, action: Action): Promise<Outcome> {
+	const before = v.view.url;
+	const result = await perform(v, action);
+	await settle(v);
+	return { ...result, navigated: v.view.url !== before };
+}
