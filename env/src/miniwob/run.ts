@@ -2,10 +2,11 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { openView } from "../browser/view";
+import { goalTexts } from "../goal";
 import { cosinePolicy } from "../policy/cosine";
 import { candidates } from "../policy/novelty";
 import { pick, rng } from "../sitegen/site";
-import { goalTexts, type Policy, runTask } from "./episode";
+import { type Policy, runTask } from "./episode";
 import { miniwobTasks, serveMiniwob } from "./serve";
 
 const { values } = parseArgs({

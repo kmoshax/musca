@@ -26,12 +26,6 @@ export type TaskStep = { obs: Observation; action: Action; outcome: Outcome };
 
 export type Policy = (obs: Observation, goal: string) => Action | null | Promise<Action | null>;
 
-export function goalTexts(goal: string): string[] {
-	const quoted = [...goal.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
-	const words = goal.split(/[\s,.:"]+/).filter((w) => w.length > 1);
-	return [...new Set([...quoted, ...words])];
-}
-
 export async function runTask(v: View, url: string, seed: number, policy: Policy, maxSteps: number) {
 	const goal = await startTask(v, url, seed);
 	const steps: TaskStep[] = [];

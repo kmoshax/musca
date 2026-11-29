@@ -69,6 +69,9 @@ function extract(): Omit<Observation, "requests"> {
 			const label = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
 			if (label?.textContent) return label.textContent.trim();
 		}
+		const wrapping = el.parentElement?.closest("label");
+		if (wrapping && el.matches("input,select,textarea") && wrapping.textContent?.trim())
+			return wrapping.textContent.replace(/\s+/g, " ").trim();
 		const ph = el.getAttribute("placeholder");
 		if (ph) return ph;
 		const text = INTERACTIVE.has(role) || role === "clickable" ? (el.textContent ?? "") : ownText(el);
@@ -95,7 +98,7 @@ function extract(): Omit<Observation, "requests"> {
 			id: nodes.length,
 			role,
 			name,
-			value: "value" in input && typeof input.value === "string" && role !== "button" ? input.value : null,
+			value: ["textbox", "searchbox", "combobox"].includes(role) ? input.value : null,
 			disabled: input.disabled === true || el.getAttribute("aria-disabled") === "true",
 			required: input.required === true || el.getAttribute("aria-required") === "true",
 			invalid: el.getAttribute("aria-invalid") === "true",

@@ -46,6 +46,7 @@ Chrome comes from `BUN_CHROME_PATH` or `~/.cache/puppeteer/chrome/*`, driven hea
 cd env && bun install
 bun run serve                                  # procedural sites on http://localhost:4917/s/<seed>/
 bun run explore --sites 20 --steps 30          # Go-Explore over procedural sites into data/episodes.jsonl
+bun run src/oracle/collect.ts --noise 0.25     # labelled oracle episodes with forced mistakes
 ```
 
 ## Benchmark

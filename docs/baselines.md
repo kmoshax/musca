@@ -18,3 +18,16 @@ the answer needs a comparison or an order (`find-greatest` 80→0%, `click-butto
 because similarity reads meaning but not reasoning or sequence. Nine tasks reach 100%:
 `click-button`, `click-dialog`, `click-dialog-2`, `click-test`, `click-test-2`,
 `click-test-transfer`, `focus-text`, `navigate-tree`, `unicode-test`.
+
+## Oracle on procedural sites (training data, not a baseline)
+
+The oracle reads the site's true spec and the server's session, and decides the next action
+from wherever it is. A share of its steps is replaced by a random action; every step records
+both what was done and what the oracle would have done, so recovery is labelled too.
+
+| Forced mistakes | Episodes | Success         | Notes                                                     |
+| --------------- | -------- | --------------- | --------------------------------------------------------- |
+| 0%              | 36       | 100%            | sign in, search, save, create a listing, change a setting |
+| 20%             | 120      | 100%            |                                                           |
+| 25%             | 200      | 100%            | the session expired mid-task in 13, all recovered         |
+| 35%             | 120      | 92–100% by task | 4 ran out of steps                                        |
