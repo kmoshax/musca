@@ -1,4 +1,5 @@
-import { type ClickStyle, pick, type Rng, type Site } from "./site";
+import { iconSvg } from "./icons";
+import { type ClickStyle, pick, type Rng, rng, type Site } from "./site";
 
 export const esc = (s: string) =>
 	s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
@@ -10,12 +11,12 @@ export const attrs = (a: Attrs) =>
 		.map(([k, v]) => (v === true ? ` ${k}` : typeof v === "string" ? ` ${k}="${esc(v)}"` : ""))
 		.join("");
 
-const SVG = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor"/></svg>`;
-
 export type Ui = ReturnType<typeof ui>;
 
 export function ui(site: Site, r: Rng) {
 	const base = `/s/${site.seed}`;
+	const look = rng(site.seed ^ 0x1c0);
+	const iconStyle = { stroke: 1.5 + look() * 1.5, size: 16 + Math.floor(look() * 9), filled: look() < 0.3 };
 	const cls = () => `c${site.layout.salt}${Math.floor(r() * 1e6).toString(36)}`;
 	const style = (): ClickStyle => (r() < 0.8 ? site.layout.clickStyle : pick(r, ["native", "role", "bare"] as const));
 
@@ -40,7 +41,10 @@ export function ui(site: Site, r: Rng) {
 	const link = (label: string, href: string, a: Attrs = {}) => clickable("a", esc(label), { href, ...a });
 	const button = (label: string, a: Attrs) => clickable("button", esc(label), a);
 	const icon = (label: string, a: Attrs) =>
-		clickable(a.href ? "a" : "button", SVG, { ...a, "aria-label": r() < site.layout.iconLabels ? label : undefined });
+		clickable(a.href ? "a" : "button", iconSvg(label, iconStyle, r), {
+			...a,
+			"aria-label": r() < site.layout.iconLabels ? label : undefined,
+		});
 	const block = (tag: string, html: string, a: Attrs = {}) =>
 		`<${tag}${attrs({ class: cls(), ...a })}>${html}</${tag}>`;
 

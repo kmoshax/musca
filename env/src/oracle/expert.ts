@@ -31,6 +31,11 @@ function signIn(obs: Observation, site: Site): Action[] {
 	return todo.length ? todo : [...clicks(by(obs, "login-go")), ...enter(pass)];
 }
 
+function searchApi(obs: Observation, query: string): Action[] {
+	const index = obs.requests.findIndex((r) => r.method === "GET" && /\/api\/items(\?|$)/.test(r.path));
+	return index >= 0 ? [{ kind: "request", index, params: { q: query } }] : [];
+}
+
 function search(obs: Observation, query: string): Action[] {
 	const fields = [one(obs, "search"), one(obs, "header-search")].filter((n): n is Node => !!n);
 	const ready = fields.find((f) => f.value === query);
@@ -86,7 +91,7 @@ export function expert(obs: Observation, site: Site, task: Task, state: Session)
 			case "signin":
 				return [];
 			case "search":
-				return search(obs, task.query);
+				return [...search(obs, task.query), ...searchApi(obs, task.query)];
 			case "save":
 				return save(obs, site, task.item.id, task.item.name);
 			case "create":

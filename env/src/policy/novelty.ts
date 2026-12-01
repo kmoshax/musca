@@ -43,7 +43,12 @@ export function candidates(obs: Observation, texts: string[]): Candidate[] {
 				out.push({ action: { kind: "select", node: n.id, option }, key: `select:${n.name}:${option}` });
 	}
 	obs.requests.forEach((req, index) => {
-		out.push({ action: { kind: "request", index }, key: `request:${req.method}:${templatePath(req.path)}` });
+		const key = `request:${req.method}:${templatePath(req.path)}`;
+		out.push({ action: { kind: "request", index }, key });
+		if (req.method !== "GET") return;
+		for (const param of new URLSearchParams(req.path.split("?")[1] ?? "").keys())
+			for (const text of texts)
+				out.push({ action: { kind: "request", index, params: { [param]: text } }, key: `${key}?${param}=${text}` });
 	});
 	return out;
 }

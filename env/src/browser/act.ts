@@ -6,7 +6,7 @@ export type Action =
 	| { kind: "select"; node: number; option: string }
 	| { kind: "press"; node: number; key: "Enter" }
 	| { kind: "back" }
-	| { kind: "request"; index: number };
+	| { kind: "request"; index: number; params?: Record<string, string> };
 
 export type Outcome = { error: string | null; status: number | null; navigated: boolean };
 
@@ -32,8 +32,10 @@ function chooseOption(selector: string, option: string) {
 	return null;
 }
 
-function replay(method: string, path: string, body: string | null) {
-	return fetch(path, {
+function replay(method: string, path: string, body: string | null, params: Record<string, string>) {
+	const url = new URL(path, location.href);
+	for (const [k, val] of Object.entries(params)) url.searchParams.set(k, val);
+	return fetch(url, {
 		method,
 		headers: body ? { "content-type": "application/json" } : undefined,
 		body: body ?? undefined,
@@ -85,7 +87,10 @@ async function perform(v: View, action: Action): Promise<{ error: string | null;
 		case "request": {
 			const req = v.requests[action.index];
 			if (!req) return { error: `no request ${action.index}`, status: null };
-			const status = await evaluate<number | string>(v, js(replay, req.method, req.path, req.body));
+			const status = await evaluate<number | string>(
+				v,
+				js(replay, req.method, req.path, req.body, action.params ?? {}),
+			);
 			return typeof status === "string" ? { error: status, status: null } : { error: null, status };
 		}
 	}

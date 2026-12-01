@@ -12,14 +12,31 @@ export type Node = {
 	options: string[] | null;
 	box: [number, number, number, number];
 	parent: number;
+	covered: boolean | null;
+	crop: string | null;
 	hint: string | null;
 };
 
 export type Request = { method: string; path: string; keys: string[]; body: string | null; status: number | null };
 
-export type Observation = { url: string; title: string; nodes: Node[]; requests: Request[] };
+export type Viewport = { width: number; height: number; scrollX: number; scrollY: number };
 
-function extract(): Omit<Observation, "requests"> {
+export type Observation = { url: string; title: string; viewport: Viewport; nodes: Node[]; requests: Request[] };
+
+type Extracted = Omit<Observation, "requests"> & { cropBoxes: Record<number, [number, number, number, number]> };
+
+function extract(): Extracted {
+	const CLICKY = new Set([
+		"link",
+		"button",
+		"clickable",
+		"checkbox",
+		"switch",
+		"textbox",
+		"combobox",
+		"searchbox",
+		"radio",
+	]);
 	const ROLES: Record<string, string> = {
 		A: "link",
 		BUTTON: "button",
@@ -36,6 +53,7 @@ function extract(): Omit<Observation, "requests"> {
 	const vh = innerHeight || 1;
 	const nodes: Node[] = [];
 	const index = new Map<Element, number>();
+	const cropBoxes: Record<number, [number, number, number, number]> = {};
 
 	const roleOf = (el: Element): string => {
 		const aria = el.getAttribute("role");
@@ -95,6 +113,22 @@ function extract(): Omit<Observation, "requests"> {
 		DIALOG: "dialog",
 	};
 
+	const blockers = [...document.querySelectorAll("body *")].filter((el) => {
+		if (getComputedStyle(el).position !== "fixed") return false;
+		const r = el.getBoundingClientRect();
+		return r.width * r.height >= 0.8 * vw * vh;
+	});
+
+	const coveredState = (el: Element, rect: DOMRect): boolean => {
+		const cx = rect.x + rect.width / 2;
+		const cy = rect.y + rect.height / 2;
+		if (cx >= 0 && cy >= 0 && cx < vw && cy < vh) {
+			const top = document.elementFromPoint(cx, cy);
+			return !(top && (top === el || el.contains(top) || top.contains(el)));
+		}
+		return blockers.some((b) => !b.contains(el));
+	};
+
 	const kept: { el: Element; role: string; name: string }[] = [];
 	const keptBy = new Map<Element, { role: string; name: string }>();
 	for (const el of document.body.querySelectorAll("*")) {
@@ -149,17 +183,55 @@ function extract(): Omit<Observation, "requests"> {
 			options: el.tagName === "SELECT" ? [...(el as HTMLSelectElement).options].map((o) => o.text) : null,
 			box: [rect.x / vw, rect.y / vh, rect.width / vw, rect.height / vh],
 			parent: anc ? (index.get(anc) as number) : -1,
+			covered: CLICKY.has(role) ? coveredState(el, rect) : null,
+			crop: null,
 			hint: el.getAttribute("data-oracle"),
 		};
+		if (!name && ["link", "button", "clickable", "img"].includes(role)) {
+			const art = el.matches("svg,img,canvas") ? el : el.querySelector("svg,img,canvas");
+			const r = (art ?? el).getBoundingClientRect();
+			cropBoxes[node.id] = [r.x + scrollX, r.y + scrollY, r.width, r.height];
+		}
 		el.setAttribute("data-musca", String(node.id));
 		index.set(el, node.id);
 		nodes.push(node);
 		if (nodes.length >= 600) break;
 	}
-	return { url: location.href, title: document.title, nodes };
+	const viewport = { width: vw, height: vh, scrollX, scrollY };
+	return { url: location.href, title: document.title, viewport, nodes, cropBoxes };
+}
+
+const CROP = 32;
+
+async function crop(
+	v: View,
+	id: number,
+	[x, y, width, height]: [number, number, number, number],
+): Promise<string | null> {
+	if (width < 2 || height < 2) return null;
+	const pad = Math.max(width, height) * 0.15;
+	const side = Math.max(width, height) + 2 * pad;
+	const clip = {
+		x: x + width / 2 - side / 2,
+		y: y + height / 2 - side / 2,
+		width: side,
+		height: side,
+		scale: CROP / side,
+	};
+	const shot = await v.view
+		.cdp<{ data: string }>("Page.captureScreenshot", { format: "webp", quality: 70, clip, captureBeyondViewport: true })
+		.catch((err: Error) => {
+			console.warn(`crop of node ${id} failed: ${err.message}`);
+			return null;
+		});
+	return shot?.data ?? null;
 }
 
 export async function observe(v: View): Promise<Observation> {
-	const obs = await evaluate<Omit<Observation, "requests">>(v, `(${extract.toString()})()`);
+	const { cropBoxes, ...obs } = await evaluate<Extracted>(v, `(${extract.toString()})()`);
+	for (const [id, box] of Object.entries(cropBoxes)) {
+		const node = obs.nodes[Number(id)];
+		if (node) node.crop = await crop(v, node.id, box);
+	}
 	return { ...obs, requests: v.requests.map((r) => ({ ...r })) };
 }
