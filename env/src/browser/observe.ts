@@ -1,3 +1,4 @@
+import { sleep } from "bun";
 import { evaluate, type View } from "./view";
 
 export type Node = {
@@ -227,7 +228,16 @@ async function crop(
 	return shot?.data ?? null;
 }
 
+async function ready(v: View): Promise<void> {
+	for (let i = 0; i < 100; i++) {
+		if (await evaluate<boolean>(v, "document.readyState !== 'loading' && !!document.body")) return;
+		await sleep(50);
+	}
+	throw new Error(`page never became ready: ${v.view.url}`);
+}
+
 export async function observe(v: View): Promise<Observation> {
+	await ready(v);
 	const { cropBoxes, ...obs } = await evaluate<Extracted>(v, `(${extract.toString()})()`);
 	for (const [id, box] of Object.entries(cropBoxes)) {
 		const node = obs.nodes[Number(id)];

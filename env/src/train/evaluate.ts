@@ -1,19 +1,12 @@
 import { parseArgs } from "node:util";
-import { type Action, act } from "../browser/act";
-import type { Observation } from "../browser/observe";
-import { observe } from "../browser/observe";
 import { openView, type View } from "../browser/view";
-import { cosine, embed } from "../embed";
-import { goalSpans } from "../goal";
 import { expert } from "../oracle/expert";
 import { achieved, makeGoal } from "../oracle/tasks";
-import { describe } from "../policy/describe";
-import { candidates } from "../policy/novelty";
 import { startServer } from "../sitegen/server";
-import { makeSite, pick, rng, type Site } from "../sitegen/site";
-import type { Session } from "../sitegen/state";
+import { makeSite, rng, type Site } from "../sitegen/site";
 import { openSite, sessionState } from "../sites";
-import { encodeStep, historyEntry } from "./encode";
+import { cosinePolicy, muscaPolicy, type Policy, randomPolicy } from "./policies";
+import { rollout } from "./rollout";
 
 const { values } = parseArgs({
 	options: {
@@ -27,55 +20,27 @@ const { values } = parseArgs({
 	},
 });
 
-type Ctx = { obs: Observation; goal: string; history: string[]; site: Site; state: Session; seed: number };
-type Policy = (c: Ctx) => Promise<Action | null>;
+type Run = { v: View; seed: number; site: Site };
 
-const POLICIES: Record<string, Policy> = {
-	musca: async (c) => {
-		const step = encodeStep(c.obs, c.goal, c.history.slice(-3));
-		if (!step.actions.length) return null;
-		const res = await fetch(values.model, { method: "POST", body: JSON.stringify(step) });
-		if (!res.ok) throw new Error(`model server ${res.status}: ${await res.text()}`);
-		const { index } = (await res.json()) as { index: number };
-		return step.actions[index] ?? null;
-	},
-	cosine: async (c) => {
-		const all = candidates(c.obs, goalSpans(c.goal)).filter((x) => x.action.kind !== "back");
-		if (!all.length) return null;
-		const [goal, ...vs] = await embed([`query: ${c.goal}`, ...all.map((x) => `passage: ${describe(c.obs, x.action)}`)]);
-		const scores = vs.map((v) => cosine(goal as Float32Array, v));
-		return all[scores.indexOf(Math.max(...scores))]?.action ?? null;
-	},
-	random: async (c) => {
-		const all = candidates(c.obs, goalSpans(c.goal));
-		return all.length ? pick(rng(c.seed * 31 + c.history.length), all).action : null;
-	},
-	oracle: async (c) => {
-		const options = expert(c.obs, c.site, makeGoal(rng(c.seed), c.site).task, c.state);
-		return options?.[0] ?? null;
-	},
+const POLICIES: Record<string, (run: Run) => Policy> = {
+	musca: () => muscaPolicy(values.model),
+	cosine: () => cosinePolicy,
+	random: () => randomPolicy,
+	oracle:
+		({ v, seed, site }) =>
+		async (c) =>
+			expert(c.obs, site, makeGoal(rng(seed), site).task, await sessionState(v, site))?.[0] ?? null,
 };
 
 async function run(v: View, name: string, seed: number) {
 	const site = makeSite(seed);
 	const goal = makeGoal(rng(seed), site);
 	await openSite(v, seed, goal.start);
-	const history: string[] = [];
-	let last: { text: string; failed: boolean; obs: Observation } | null = null;
-	for (let i = 0; i < Number(values.steps); i++) {
-		const state = await sessionState(v, site);
-		if (achieved(goal.task, state)) return { success: true, steps: i, kind: goal.task.kind };
-		const obs = await observe(v);
-		if (last) {
-			history.push(historyEntry(last.text, last.failed, last.obs, obs));
-			if (values.trace) console.log(`  ${seed} ${new URL(last.obs.url).pathname} → ${history.at(-1)}`);
-		}
-		const action = await (POLICIES[name] as Policy)({ obs, goal: goal.text, history, site, state, seed });
-		if (!action) break;
-		const outcome = await act(v, action);
-		last = { text: describe(obs, action), failed: !!outcome.error, obs };
-	}
-	return { success: achieved(goal.task, await sessionState(v, site)), steps: history.length, kind: goal.task.kind };
+	const policy = (POLICIES[name] as (run: Run) => Policy)({ v, seed, site });
+	const done = async () => achieved(goal.task, await sessionState(v, site));
+	const trace = values.trace ? (line: string) => console.log(`  ${seed} ${line}`) : undefined;
+	const res = await rollout(v, policy, goal.text, seed, done, Number(values.steps), trace);
+	return { ...res, kind: goal.task.kind };
 }
 
 const server = startServer();

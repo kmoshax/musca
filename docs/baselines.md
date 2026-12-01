@@ -61,3 +61,21 @@ and the model had no way to tie a value to its slot in the goal (each typed valu
 the words before it, "password" before "pw19000"). Failures left: typing a listing's city into
 the site's search box instead of the form's "City" field, and settings reached through the
 account menu.
+
+## Real sites (read-only, 11 tasks)
+
+Wikipedia (search, open an article, history, talk page, random article, main page), GitHub
+(issues, pull requests), Hacker News (newest, comments of the top story), MDN (search). Success
+is read from the final URL; at most 12 actions; nothing is submitted.
+
+| Policy                   | Solved   |
+| ------------------------ | -------- |
+| **Musca v0**             | **0/11** |
+| Cosine (e5, no training) | 5/11     |
+| Random                   | 3/11     |
+
+Musca v0 learned the training distribution, not the web: every training goal carried a
+username and password and most sites required signing in, so on every real site it heads for a
+sign-in or password field (Wikipedia search → "Create account" and types the query into
+Password). The procedural data needs goals without credentials, sites that need no sign-in,
+and navigation tasks ("open the History tab", "open the comments") before v1.
