@@ -1,4 +1,4 @@
-import { type Action, act } from "../browser/act";
+import { act } from "../browser/act";
 import { type Observation, observe } from "../browser/observe";
 import type { View } from "../browser/view";
 import { describe } from "../policy/describe";
@@ -15,7 +15,6 @@ export async function rollout(
 	done: (obs: Observation) => Promise<boolean>,
 	maxSteps: number,
 	trace?: (line: string) => void,
-	beforeAct?: (obs: Observation, action: Action, text: string) => Promise<void>,
 ): Promise<Rollout> {
 	const history: string[] = [];
 	let last: { text: string; failed: boolean; obs: Observation } | null = null;
@@ -28,7 +27,6 @@ export async function rollout(
 		if (await done(obs)) return { success: true, steps: i, history };
 		const action = await policy({ obs, goal, history, seed });
 		if (!action) break;
-		await beforeAct?.(obs, action, describe(obs, action));
 		const outcome = await act(v, action);
 		last = { text: describe(obs, action), failed: !!outcome.error, obs };
 	}
