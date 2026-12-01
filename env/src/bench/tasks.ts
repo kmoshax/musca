@@ -187,3 +187,9 @@ export const WMMB: RealTask[] = [
 		done: ({ url }) => /bun/i.test(url.search + url.pathname),
 	},
 ];
+
+export function wmmbVersion(tasks: RealTask[]): string {
+	const hasher = new Bun.CryptoHasher("sha256");
+	for (const t of tasks) hasher.update(`${t.id}|${t.start}|${t.goal}|${t.done.toString()}\n`);
+	return `v1-${tasks.length}t-${hasher.digest("hex").slice(0, 6)}`;
+}
