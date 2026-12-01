@@ -18,7 +18,8 @@ function reach(obs: Observation, link: string): Action[] {
 		const account = clicks(by(obs, "account"));
 		if (account.length) return account;
 	}
-	return clicks(by(obs, "menu"));
+	const menuOpen = by(obs, "nav-home", "nav-items", "nav-create").length > 0;
+	return menuOpen ? [] : clicks(by(obs, "menu"));
 }
 
 function signIn(obs: Observation, site: Site): Action[] {

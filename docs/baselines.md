@@ -38,3 +38,26 @@ at random, or a random action instead for a share of steps, and records the full
 
 The MiniWoB baselines above were measured before the observation kept grouping containers and
 before press-Enter existed; they are rerun before any trained model is compared with them.
+
+## First trained policy (proof of concept)
+
+Trained on 480 oracle episodes (5,430 labelled steps, 120 procedural sites, 25% forced
+mistakes), 2.2M parameters on top of frozen `multilingual-e5-small` embeddings, 20 epochs,
+about 1.5 minutes on an RTX 4050. Evaluated end to end in headless Chrome on 40 sites never
+seen in training (seeds 1000–1039), one task each, at most 25 actions.
+
+| Policy                     | All       | Sign in | Search | Save | Create listing | Change setting |
+| -------------------------- | --------- | ------- | ------ | ---- | -------------- | -------------- |
+| Oracle (reads the answers) | 40/40     | 9/9     | 7/7    | 7/7  | 9/9            | 8/8            |
+| **Musca v0**               | **26/40** | 9/9     | 7/7    | 6/7  | 1/9            | 3/8            |
+| Cosine (e5, no training)   | 0/40      | 0/9     | 0/7    | 0/7  | 0/9            | 0/8            |
+| Random                     | 0/40      | 0/9     | 0/7    | 0/7  | 0/9            | 0/8            |
+
+Step accuracy on held-out sites: 84.5% (any of the oracle's valid actions counts).
+
+Two bugs the first evaluation exposed, both fixed before this run: the oracle listed Enter as a
+way to sign in on a form that Enter did not submit (Enter now submits forms, as on real sites),
+and the model had no way to tie a value to its slot in the goal (each typed value now carries
+the words before it, "password" before "pw19000"). Failures left: typing a listing's city into
+the site's search box instead of the form's "City" field, and settings reached through the
+account menu.

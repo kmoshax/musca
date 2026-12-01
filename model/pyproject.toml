@@ -1,0 +1,13 @@
+[project]
+name = "musca-model"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["torch>=2.6", "transformers>=4.48", "numpy"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }

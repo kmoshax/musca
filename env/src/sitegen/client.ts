@@ -116,8 +116,16 @@ document.addEventListener("submit", (e) => {
 	}
 });
 
-$<HTMLInputElement>("#q")?.addEventListener("keydown", (e) => {
-	if (e.key === "Enter") handlers.search?.(e.target as HTMLElement);
+document.addEventListener("keydown", (e) => {
+	const input = e.target as HTMLElement;
+	if (e.key !== "Enter" || !(input instanceof HTMLInputElement)) return;
+	if (input.id === "q") return handlers.search?.(input);
+	const owner = input.form;
+	if (!owner) return;
+	e.preventDefault();
+	if (owner.matches("[data-search]")) headerSearch(input);
+	else if (owner === form) submit();
+	else if (owner.method === "post") owner.submit();
 });
 
 form?.addEventListener("input", syncGate);
