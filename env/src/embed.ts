@@ -10,17 +10,28 @@ const load = () => {
 	return encoder;
 };
 
+const BATCH = 64;
+const CACHE_LIMIT = 50_000;
+
 export async function embed(texts: string[]): Promise<Float32Array[]> {
 	const missing = [...new Set(texts.filter((t) => !cache.has(t)))];
-	if (missing.length) {
-		const out = await (await load())(missing, { pooling: "mean", normalize: true });
+	const encode = await load();
+	for (let i = 0; i < missing.length; i += BATCH) {
+		const chunk = missing.slice(i, i + BATCH);
+		const out = await encode(chunk, { pooling: "mean", normalize: true });
 		const dim = out.dims[1] as number;
 		const data = out.data as Float32Array;
-		missing.forEach((t, i) => {
-			cache.set(t, data.slice(i * dim, (i + 1) * dim));
+		chunk.forEach((t, j) => {
+			cache.set(t, data.slice(j * dim, (j + 1) * dim));
 		});
+		out.dispose();
 	}
-	return texts.map((t) => cache.get(t) as Float32Array);
+	const result = texts.map((t) => cache.get(t) as Float32Array);
+	for (const key of cache.keys()) {
+		if (cache.size <= CACHE_LIMIT) break;
+		cache.delete(key);
+	}
+	return result;
 }
 
 export function cosine(a: Float32Array, b: Float32Array): number {

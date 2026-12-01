@@ -236,9 +236,10 @@ async function ready(v: View): Promise<void> {
 	throw new Error(`page never became ready: ${v.view.url}`);
 }
 
-export async function observe(v: View): Promise<Observation> {
+export async function observe(v: View, opts: { crops?: boolean } = {}): Promise<Observation> {
 	await ready(v);
 	const { cropBoxes, ...obs } = await evaluate<Extracted>(v, `(${extract.toString()})()`);
+	if (!opts.crops) return { ...obs, requests: v.requests.map((r) => ({ ...r })) };
 	for (const [id, box] of Object.entries(cropBoxes)) {
 		const node = obs.nodes[Number(id)];
 		if (node) node.crop = await crop(v, node.id, box);

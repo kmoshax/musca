@@ -36,7 +36,7 @@ async function episode(v: View, seed: number, n: number): Promise<Result> {
 	await openSite(v, seed, goal.start);
 	const steps: Step[] = [];
 	for (let i = 0; i < Number(values.steps); i++) {
-		const obs = await observe(v);
+		const obs = await observe(v, { crops: true });
 		const state = await sessionState(v, site);
 		let wanted: Action[] | null;
 		try {
