@@ -188,8 +188,19 @@ export const WMMB: RealTask[] = [
 	},
 ];
 
-export function wmmbVersion(tasks: RealTask[]): string {
+export const SUITES: Record<string, string[] | "all"> = {
+	quick: ["wiki-search", "yt-open", "shop-category", "news-section", "hn-comments", "github-issues", "python-tutorial"],
+	full: "all",
+};
+
+export function suite(name: string): RealTask[] {
+	const ids = SUITES[name];
+	if (!ids) throw new Error(`unknown suite ${name}; one of ${Object.keys(SUITES).join(", ")}`);
+	return ids === "all" ? WMMB : WMMB.filter((t) => ids.includes(t.id));
+}
+
+export function wmmbVersion(name: string, tasks: RealTask[]): string {
 	const hasher = new Bun.CryptoHasher("sha256");
 	for (const t of tasks) hasher.update(`${t.id}|${t.start}|${t.goal}|${t.done.toString()}\n`);
-	return `v1-${tasks.length}t-${hasher.digest("hex").slice(0, 6)}`;
+	return `${name}-${tasks.length}t-${hasher.digest("hex").slice(0, 6)}`;
 }

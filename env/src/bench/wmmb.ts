@@ -1,17 +1,18 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { evaluate, openView, settle } from "../browser/view";
 import { jsonlWriter } from "../jsonl";
 import { cosinePolicy, muscaPolicy, type Policy, randomPolicy } from "../train/policies";
 import { rollout } from "../train/rollout";
 import { writeLeaderboard } from "./leaderboard";
-import { type RealTask, WMMB, wmmbVersion } from "./tasks";
+import { type RealTask, suite, WMMB, wmmbVersion } from "./tasks";
 
 const { values } = parseArgs({
 	options: {
 		policies: { type: "string", default: "musca,cosine,random" },
-		tasks: { type: "string", default: "all" },
+		suite: { type: "string", default: "full" },
+		tasks: { type: "string" },
 		trials: { type: "string", default: "1" },
 		steps: { type: "string", default: "12" },
 		model: { type: "string", default: "http://127.0.0.1:4930" },
@@ -38,7 +39,7 @@ async function sha(path: string) {
 const commit = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim();
 const dirty = Bun.spawnSync(["git", "status", "--porcelain"]).stdout.toString().trim() !== "";
 const modelOf: Record<string, () => Promise<string>> = {
-	musca: async () => `musca.pt@${await sha(values.weights)}`,
+	musca: async () => `${basename(values.weights)}@${await sha(values.weights)}`,
 	cosine: async () => "multilingual-e5-small",
 	random: async () => "uniform over candidates",
 };
@@ -66,7 +67,7 @@ async function runTask(task: RealTask, policy: Policy, trial: number) {
 
 type Outcome = { task: string; kind: string; trial: number; success: boolean; steps: number; error: string | null };
 
-const tasks = values.tasks === "all" ? WMMB : WMMB.filter((t) => values.tasks.split(",").includes(t.id));
+const tasks = values.tasks ? WMMB.filter((t) => values.tasks?.split(",").includes(t.id)) : suite(values.suite);
 const policies = values.policies.split(",");
 for (const p of policies) if (!POLICIES[p]) throw new Error(`unknown policy ${p}`);
 const trials = Number(values.trials);
@@ -111,7 +112,7 @@ for (const name of policies) {
 	);
 	const result = {
 		benchmark: "WMMB",
-		taskSet: wmmbVersion(tasks),
+		taskSet: wmmbVersion(values.tasks ? "custom" : values.suite, tasks),
 		date: started.toISOString(),
 		commit: dirty ? `${commit}-dirty` : commit,
 		policy: name,
