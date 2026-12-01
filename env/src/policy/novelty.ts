@@ -3,7 +3,21 @@ import type { Node, Observation } from "../browser/observe";
 import { templatePath } from "../browser/view";
 import { pick, type Rng } from "../sitegen/site";
 
-const CLICKABLE = new Set(["link", "button", "clickable", "checkbox", "switch"]);
+const CLICKABLE = new Set([
+	"link",
+	"button",
+	"clickable",
+	"checkbox",
+	"switch",
+	"tab",
+	"menuitem",
+	"option",
+	"treeitem",
+	"radio",
+	"textbox",
+	"searchbox",
+	"combobox",
+]);
 const TEXT = new Set(["textbox", "searchbox"]);
 
 export type Candidate = { action: Action; key: string };

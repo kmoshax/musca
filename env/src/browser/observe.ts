@@ -49,7 +49,20 @@ function extract(): Extracted {
 		LABEL: "label",
 		IMG: "img",
 	};
-	const INTERACTIVE = new Set(["link", "button", "textbox", "combobox", "checkbox", "switch", "searchbox", "radio"]);
+	const INTERACTIVE = new Set([
+		"link",
+		"button",
+		"textbox",
+		"combobox",
+		"checkbox",
+		"switch",
+		"searchbox",
+		"radio",
+		"tab",
+		"menuitem",
+		"option",
+		"treeitem",
+	]);
 	const vw = innerWidth || 1;
 	const vh = innerHeight || 1;
 	const nodes: Node[] = [];
@@ -130,7 +143,7 @@ function extract(): Extracted {
 		return blockers.some((b) => !b.contains(el));
 	};
 
-	const kept: { el: Element; role: string; name: string }[] = [];
+	const kept: { el: Element; role: string; name: string; y: number }[] = [];
 	const keptBy = new Map<Element, { role: string; name: string }>();
 	for (const el of document.body.querySelectorAll("*")) {
 		if (["SCRIPT", "STYLE", "NOSCRIPT", "OPTION", "svg"].includes(el.tagName) || el.closest("svg")) continue;
@@ -138,19 +151,29 @@ function extract(): Extracted {
 		const style = getComputedStyle(el);
 		if (rect.width === 0 || rect.height === 0 || style.visibility === "hidden" || style.display === "none") continue;
 		let role = roleOf(el);
-		if (role === "clickable" && el.parentElement?.closest("a,button,[role=button],[role=link],[onclick],[data-act]"))
+		if (
+			role === "clickable" &&
+			el.parentElement?.closest("a,button,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[data-act]")
+		)
 			continue;
 		const name = nameOf(el, role);
 		if ((role === "text" || role === "img") && !name) continue;
 		if (GROUP_ROLES[el.tagName] && !name) continue;
 		if (role === "label" && el.querySelector("input,select,textarea")) role = "text";
-		kept.push({ el, role, name });
-		keptBy.set(el, { role, name });
-		if (kept.length >= 400) break;
+		kept.push({ el, role, name, y: rect.y });
 	}
+	const acting = (k: { role: string }) => INTERACTIVE.has(k.role) || k.role === "clickable";
+	const chosen = [
+		...kept.filter(acting).slice(0, 800),
+		...kept
+			.filter((k) => !acting(k))
+			.sort((a, b) => Math.abs(a.y - vh / 2) - Math.abs(b.y - vh / 2))
+			.slice(0, 250),
+	];
+	for (const k of chosen) keptBy.set(k.el, { role: k.role, name: k.name });
 
 	const branches = new Map<Element, Set<Element>>();
-	for (const { el } of kept) {
+	for (const el of keptBy.keys()) {
 		let child: Element = el;
 		for (let anc = el.parentElement; anc && anc !== document.body; anc = anc.parentElement) {
 			const set = branches.get(anc) ?? new Set<Element>();
@@ -196,7 +219,7 @@ function extract(): Extracted {
 		el.setAttribute("data-musca", String(node.id));
 		index.set(el, node.id);
 		nodes.push(node);
-		if (nodes.length >= 600) break;
+		if (nodes.length >= 1300) break;
 	}
 	const viewport = { width: vw, height: vh, scrollX, scrollY };
 	return { url: location.href, title: document.title, viewport, nodes, cropBoxes };

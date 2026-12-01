@@ -1,5 +1,6 @@
 import type { Node, Observation } from "../browser/observe";
 import { goalSpans } from "../goal";
+import { describe } from "../policy/describe";
 import { candidates } from "../policy/novelty";
 
 const KINDS = ["click", "type", "press", "select", "request", "back"] as const;
@@ -36,7 +37,9 @@ export function encodeStep(obs: Observation, goal: string, history: string[]) {
 					: a.kind === "request"
 						? Object.values(a.params ?? {}).join(" ")
 						: "";
-		return [kind, node, request, text ? textId(text) : -1];
+		const said = describe(obs, a);
+		const repeats = history.filter((h) => h.startsWith(said) && /\((no change|failed)\)$/.test(h)).length;
+		return [kind, node, request, text ? textId(text) : -1, Math.min(repeats, 3)];
 	});
 	const words = goal.split(/[\s,()]+/).filter(Boolean);
 	const context = texts.map((t) => {

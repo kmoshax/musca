@@ -22,13 +22,19 @@ class Net(nn.Module):
         self.action_kind = nn.Embedding(6, D)
         self.back = nn.Parameter(torch.zeros(D))
         self.context = nn.Linear(E, D)
-        self.score = nn.Sequential(nn.Linear(4 * D, 2 * D), nn.GELU(), nn.Linear(2 * D, 1))
+        self.node_sim = nn.Linear(1, D)
+        self.cand_sim = nn.Linear(3, D)
+        self.repeats = nn.Embedding(4, D)
+        self.score = nn.Sequential(nn.Linear(5 * D, 2 * D), nn.GELU(), nn.Linear(2 * D, 1))
 
     def forward(self, b: dict, table: torch.Tensor) -> torch.Tensor:
         B, N = b["role"].shape
         emb = lambda ids: self.text(table[ids])
+        goal_vec = table[b["goal"]].squeeze(1)
+        name_vec = table[b["name"]]
+        node_sim = (name_vec * goal_vec.unsqueeze(1)).sum(-1, keepdim=True)
         nodes = (
-            emb(b["name"]) + 0.5 * emb(b["value"]) + self.role(b["role"])
+            self.node_sim(node_sim) + emb(b["name"]) + 0.5 * emb(b["value"]) + self.role(b["role"])
             + self.flags(b["flags"] + torch.arange(5, device=b["flags"].device) * 3).sum(-2) + self.box(b["box"])
         )
         goal = emb(b["goal"]) + self.kind_tok.weight[0]
@@ -54,13 +60,22 @@ class Net(nn.Module):
         node_ctx = x[:, off:]
         req_ctx = x[:, 1 + H : off]
         c = b["cands"]
-        kind, node, rq, txt = c[..., 0], c[..., 1], c[..., 2], c[..., 3]
+        kind, node, rq, txt, rep = c[..., 0], c[..., 1], c[..., 2], c[..., 3], c[..., 4]
         gather = lambda t, i: torch.gather(t, 1, i.clamp(min=0).unsqueeze(-1).expand(-1, -1, D))
         target = torch.where((node >= 0).unsqueeze(-1), gather(node_ctx, node), self.back.expand(B, c.shape[1], D))
         if R:
             target = torch.where((rq >= 0).unsqueeze(-1), gather(req_ctx, rq), target)
         text = torch.where((txt >= 0).unsqueeze(-1), gather(emb(b["texts"]) + self.context(table[b["context"]]), txt), torch.zeros_like(target))
-        feats = torch.cat([target, self.action_kind(kind), text, g.unsqueeze(1).expand_as(target)], -1)
+        raw = lambda t, i: torch.gather(t, 1, i.clamp(min=0).unsqueeze(-1).expand(-1, -1, t.shape[-1]))
+        target_name = raw(name_vec, node) * (node >= 0).unsqueeze(-1)
+        text_vec = raw(table[b["texts"]], txt) * (txt >= 0).unsqueeze(-1)
+        ctx_vec = raw(table[b["context"]], txt) * (txt >= 0).unsqueeze(-1)
+        sims = torch.stack([
+            (target_name * goal_vec.unsqueeze(1)).sum(-1),
+            (text_vec * goal_vec.unsqueeze(1)).sum(-1),
+            (ctx_vec * target_name).sum(-1),
+        ], -1)
+        feats = torch.cat([target, self.action_kind(kind), text, g.unsqueeze(1).expand_as(target), self.cand_sim(sims) + self.repeats(rep.clamp(0, 3))], -1)
         return self.score(feats).squeeze(-1).masked_fill(b["cand_pad"], float("-inf"))
 
 

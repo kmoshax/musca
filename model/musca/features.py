@@ -6,8 +6,8 @@ ROLES = [
     "complementary", "form", "article", "region", "list", "listitem", "dialog", "search",
 ]
 ROLE_ID = {r: i + 1 for i, r in enumerate(ROLES)}
-MAX_NODES = 400
-MAX_CANDS = 1500
+MAX_NODES = 1300
+MAX_CANDS = 4000
 
 
 def q(t: str) -> str:
@@ -46,7 +46,7 @@ def tensorize(step: dict, v: Vocab) -> dict:
         "parent": ids([n["parent"] for n in nodes]),
         "texts": ids([v(p(t)) for t in step["texts"]]),
         "context": ids([v(q(c)) if c else 0 for c in step.get("context", [""] * len(step["texts"]))]),
-        "cands": ids([step["cands"][i] for i in keep]).reshape(-1, 4),
+        "cands": ids([(step["cands"][i] + [0])[:5] for i in keep]).reshape(-1, 5),
         "keep": keep,
         "valid": ids([keep.index(x) for x in step.get("valid", []) if x in keep]),
     }

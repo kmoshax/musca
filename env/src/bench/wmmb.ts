@@ -55,8 +55,13 @@ async function runTask(task: RealTask, policy: Policy, trial: number) {
 		const done = async (obs: { url: string }) =>
 			task.done({ url: new URL(obs.url), js: (script) => evaluate(v, script) });
 		const limit = Number(values["time-limit"]) * 1000;
-		const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`no result within ${limit / 1000}s`)), limit));
-		const res = await Promise.race([rollout(v, policy, task.goal, 7 + trial, done, Number(values.steps), (l) => lines.push(l)), timeout]);
+		const timeout = new Promise<never>((_, reject) =>
+			setTimeout(() => reject(new Error(`no result within ${limit / 1000}s`)), limit),
+		);
+		const res = await Promise.race([
+			rollout(v, policy, task.goal, 7 + trial, done, Number(values.steps), (l) => lines.push(l)),
+			timeout,
+		]);
 		return { success: res.success, steps: res.steps, error: null as string | null, trace: lines };
 	} catch (err) {
 		return { success: false, steps: 0, error: (err as Error).message, trace: [] as string[] };

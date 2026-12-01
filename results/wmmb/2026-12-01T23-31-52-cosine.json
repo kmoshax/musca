@@ -1,0 +1,104 @@
+{
+	"benchmark": "WMMB",
+	"taskSet": "quick-7t-f7ed82",
+	"date": "2026-12-01T23:31:52.069Z",
+	"commit": "8c75599-dirty",
+	"policy": "cosine",
+	"model": "multilingual-e5-small",
+	"trials": 1,
+	"maxSteps": 12,
+	"success": 0.2857142857142857,
+	"stdErr": 0.17074694419062766,
+	"solved": 2,
+	"episodes": 7,
+	"errors": 0,
+	"avgSteps": 1.5,
+	"byKind": {
+		"shop": {
+			"solved": 1,
+			"total": 1
+		},
+		"encyclopedia": {
+			"solved": 0,
+			"total": 1
+		},
+		"news": {
+			"solved": 1,
+			"total": 1
+		},
+		"forum": {
+			"solved": 0,
+			"total": 1
+		},
+		"video": {
+			"solved": 0,
+			"total": 1
+		},
+		"code": {
+			"solved": 0,
+			"total": 1
+		},
+		"docs": {
+			"solved": 0,
+			"total": 1
+		}
+	},
+	"tasks": [
+		{
+			"task": "github-issues",
+			"kind": "code",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "hn-comments",
+			"kind": "forum",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "news-section",
+			"kind": "news",
+			"trial": 0,
+			"success": true,
+			"steps": 2,
+			"error": null
+		},
+		{
+			"task": "python-tutorial",
+			"kind": "docs",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "shop-category",
+			"kind": "shop",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "wiki-search",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "yt-open",
+			"kind": "video",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		}
+	]
+}
