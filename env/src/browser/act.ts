@@ -4,6 +4,7 @@ export type Action =
 	| { kind: "click"; node: number }
 	| { kind: "type"; node: number; text: string }
 	| { kind: "select"; node: number; option: string }
+	| { kind: "press"; node: number; key: "Enter" }
 	| { kind: "back" }
 	| { kind: "request"; index: number };
 
@@ -43,19 +44,34 @@ function replay(method: string, path: string, body: string | null) {
 
 const failure = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+async function press(v: View, node: number): Promise<string | null> {
+	const selector = target(node);
+	const scrolled = await v.view.scrollTo(selector, { timeout: 1500 }).catch((err) => failure(err));
+	if (typeof scrolled === "string") return scrolled;
+	return v.view
+		.click(selector, { timeout: 1500 })
+		.then(() => null)
+		.catch((err) => failure(err));
+}
+
 async function perform(v: View, action: Action): Promise<{ error: string | null; status: number | null }> {
 	switch (action.kind) {
-		case "click":
-			return v.view
-				.click(target(action.node), { timeout: 1500 })
-				.then(() => ({ error: null, status: null }))
-				.catch((err) => ({ error: `click: ${failure(err)}`, status: null }));
+		case "click": {
+			const error = await press(v, action.node);
+			return { error: error && `click: ${error}`, status: null };
+		}
 		case "type": {
-			const click = await v.view.click(target(action.node), { timeout: 1500 }).catch((err) => failure(err));
-			if (typeof click === "string") return { error: `type: ${click}`, status: null };
+			const click = await press(v, action.node);
+			if (click) return { error: `type: ${click}`, status: null };
 			const cleared = await evaluate<string | null>(v, js(clearField, target(action.node)));
 			if (cleared) return { error: cleared, status: null };
 			await v.view.type(action.text);
+			return { error: null, status: null };
+		}
+		case "press": {
+			const focus = await press(v, action.node);
+			if (focus) return { error: `press: ${focus}`, status: null };
+			await v.view.press(action.key);
 			return { error: null, status: null };
 		}
 		case "select":

@@ -1,3 +1,4 @@
+import { chrome } from "./chrome";
 import { pages } from "./pages";
 import { ui } from "./render";
 import { makeSite, rng, type Site } from "./site";
@@ -46,19 +47,20 @@ type Ctx = { req: Request; url: URL; site: Site; sess: Session; path: string };
 async function route({ req, url, site, sess, path }: Ctx): Promise<Response> {
 	const base = `/s/${site.seed}`;
 	const r = rng(site.seed * 31 + sess.requests);
-	const p = pages(site, r, ui(site, r));
+	const u = ui(site, r);
+	const p = pages(site, r, u, chrome(site, u));
 	const next = url.searchParams.get("next") ?? `${base}/`;
 
 	if (path === "/app.js") return new Response(clientJs, { headers: { "content-type": "text/javascript" } });
 	if (path === "/login" && req.method === "POST") {
 		const form = await req.formData();
 		if (form.get("user") !== site.creds.user || form.get("pass") !== site.creds.pass)
-			return html(p.login(next, "Wrong username or password"), 401);
+			return html(p.login(sess, next, "Wrong username or password"), 401);
 		sess.authed = true;
 		sess.requests = 0;
 		return redirect(next.startsWith(base) ? next : `${base}/`);
 	}
-	if (path === "/login") return html(p.login(next, null));
+	if (path === "/login") return html(p.login(sess, next, null));
 	if (path === "/logout") {
 		sess.authed = false;
 		return redirect(`${base}/`);
@@ -81,8 +83,23 @@ async function route({ req, url, site, sess, path }: Ctx): Promise<Response> {
 
 	if (path === "/api/items") {
 		const q = (url.searchParams.get("q") ?? "").toLowerCase().trim();
-		sess.lastQuery = q || null;
-		return Response.json(site.items.filter((it) => it.name.includes(q)));
+		const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
+		if (q) sess.lastQuery = q;
+		return html(
+			p.results(
+				site.items.filter((it) => it.name.includes(q)),
+				page,
+				site.layout.pageSize,
+			),
+		);
+	}
+	if (path === "/api/consent" && req.method === "POST") {
+		sess.consent = true;
+		return Response.json({ consent: true });
+	}
+	if (path === "/api/popup" && req.method === "POST") {
+		sess.popupDismissed = true;
+		return Response.json({ dismissed: true });
 	}
 	const save = /^\/api\/items\/(\d+)\/save$/.exec(path);
 	if (save && req.method === "POST") {
@@ -129,7 +146,10 @@ export function startServer() {
 				sess.authed = false;
 				sess.expired = true;
 			}
-			if (!path.startsWith("/api/") && path !== "/app.js") sess.path = path;
+			if (!path.startsWith("/api/") && path !== "/app.js") {
+				sess.path = path;
+				sess.views++;
+			}
 			const res = await route({ req, url, site, sess, path });
 			if (fresh) res.headers.append("set-cookie", `sid${site.seed}=${sid}; Path=/s/${site.seed}; HttpOnly`);
 			return res;

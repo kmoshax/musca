@@ -1,7 +1,7 @@
 const { base, gate } = document.body.dataset as { base: string; gate: string };
 
 const toLogin = () => {
-	location.href = `${base}/login?next=${encodeURIComponent(location.pathname)}`;
+	location.href = `${base}/login?next=${encodeURIComponent(location.pathname + location.search)}`;
 };
 
 async function call(path: string, init?: RequestInit) {
@@ -18,15 +18,14 @@ const json = (body: unknown): RequestInit => ({
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 
-async function search(q: string) {
-	const results = $("#results");
-	if (!results) return;
-	const res = await call(`/api/items?q=${encodeURIComponent(q)}`);
-	if (!res.ok) return;
-	const list = (await res.json()) as { id: number; name: string; price: number }[];
-	results.innerHTML = list.length
-		? list.map((it) => `<div><a href="${base}/items/${it.id}">${it.name}</a> <span>$${it.price}</span></div>`).join("")
-		: "<p>0 results</p>";
+let query = "";
+
+async function results(q: string, page: number) {
+	const box = $("#results");
+	if (!box) return;
+	query = q;
+	const res = await call(`/api/items?q=${encodeURIComponent(q)}&page=${page}`);
+	if (res.ok) box.innerHTML = await res.text();
 }
 
 const form = $<HTMLFormElement>("#form");
@@ -66,29 +65,63 @@ async function save(id: string) {
 	if (res.ok) location.reload();
 }
 
+async function dismiss(id: string, path: string) {
+	const res = await call(path, { method: "POST" });
+	if (res.ok) $(`#${id}`)?.remove();
+}
+
+function headerSearch(el: HTMLElement) {
+	const q = el.closest("form")?.querySelector<HTMLInputElement>("input[name=q]")?.value ?? "";
+	location.href = `${base}/items?q=${encodeURIComponent(q)}`;
+}
+
+function toggle(el: HTMLElement) {
+	const target = document.getElementById(el.dataset.target ?? "");
+	if (target) target.style.display = target.style.display === "none" ? (target.dataset.display ?? "") : "none";
+}
+
 const handlers: Record<string, (el: HTMLElement) => void> = {
 	go: (el) => {
 		location.href = el.dataset.href ?? base;
 	},
 	login: (el) => el.closest("form")?.submit(),
-	search: () => search($<HTMLInputElement>("#q")?.value ?? ""),
+	search: () => results($<HTMLInputElement>("#q")?.value ?? "", 1),
+	page: (el) => results(query, Number(el.dataset.page ?? 1)),
 	save: (el) => save(el.dataset.id ?? ""),
 	submit: () => submit(),
 	apply: () => apply(),
+	toggle,
+	submitform: headerSearch,
+	consent: () => dismiss("cookie", "/api/consent"),
+	dismiss: () => dismiss("popup", "/api/popup"),
 };
 
 document.addEventListener("click", (e) => {
 	const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
 	const act = el?.dataset.act;
-	if (el && act) handlers[act]?.(el);
+	if (!el || !act) return;
+	if (el.tagName === "A") e.preventDefault();
+	handlers[act]?.(el);
 });
 
-form?.addEventListener("submit", (e) => {
-	e.preventDefault();
-	submit();
+document.addEventListener("submit", (e) => {
+	const target = e.target as HTMLFormElement;
+	if (target.matches("[data-search]")) {
+		e.preventDefault();
+		const input = target.querySelector<HTMLInputElement>("input[name=q]");
+		if (input) headerSearch(input);
+	} else if (target === form) {
+		e.preventDefault();
+		submit();
+	}
 });
+
+$<HTMLInputElement>("#q")?.addEventListener("keydown", (e) => {
+	if (e.key === "Enter") handlers.search?.(e.target as HTMLElement);
+});
+
 form?.addEventListener("input", syncGate);
 form?.addEventListener("change", syncGate);
 syncGate();
 const q = $<HTMLInputElement>("#q");
-if (q) search(q.value);
+if (q) results(q.value, 1);

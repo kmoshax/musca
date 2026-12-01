@@ -1,14 +1,16 @@
-import { type ClickStyle, pick, type Rng, type Site, shuffle } from "./site";
+import { type ClickStyle, pick, type Rng, type Site } from "./site";
 
 export const esc = (s: string) =>
 	s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
-type Attrs = Record<string, string | boolean | undefined>;
+export type Attrs = Record<string, string | boolean | undefined>;
 
-const attrs = (a: Attrs) =>
+export const attrs = (a: Attrs) =>
 	Object.entries(a)
 		.map(([k, v]) => (v === true ? ` ${k}` : typeof v === "string" ? ` ${k}="${esc(v)}"` : ""))
 		.join("");
+
+const SVG = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor"/></svg>`;
 
 export type Ui = ReturnType<typeof ui>;
 
@@ -23,37 +25,24 @@ export function ui(site: Site, r: Rng) {
 		return out;
 	};
 
-	const clickable = (tag: "a" | "button", label: string, a: Attrs) => {
+	const clickable = (tag: "a" | "button", inner: string, a: Attrs) => {
 		const s = style();
 		if (s === "native") {
 			const native = tag === "button" ? { type: "button" } : {};
-			return wrap(`<${tag}${attrs({ class: cls(), ...native, ...a })}>${esc(label)}</${tag}>`);
+			return wrap(`<${tag}${attrs({ class: cls(), ...native, ...a })}>${inner}</${tag}>`);
 		}
 		const role = s === "role" ? { role: tag === "a" ? "link" : "button", tabindex: "0" } : { style: "cursor:pointer" };
 		const { href, ...rest } = a;
 		const go = typeof href === "string" ? { "data-act": "go", "data-href": href } : {};
-		return wrap(`<div${attrs({ class: cls(), ...role, ...go, ...rest })}>${esc(label)}</div>`);
+		return wrap(`<div${attrs({ class: cls(), ...role, ...go, ...rest })}>${inner}</div>`);
 	};
 
-	const link = (label: string, href: string) => clickable("a", label, { href });
-	const button = (label: string, a: Attrs) => clickable("button", label, a);
+	const link = (label: string, href: string, a: Attrs = {}) => clickable("a", esc(label), { href, ...a });
+	const button = (label: string, a: Attrs) => clickable("button", esc(label), a);
+	const icon = (label: string, a: Attrs) =>
+		clickable(a.href ? "a" : "button", SVG, { ...a, "aria-label": r() < site.layout.iconLabels ? label : undefined });
+	const block = (tag: string, html: string, a: Attrs = {}) =>
+		`<${tag}${attrs({ class: cls(), ...a })}>${html}</${tag}>`;
 
-	const page = (title: string, body: string, authed: boolean) => {
-		const links = shuffle(r, [
-			link(site.nav.home, `${base}/`),
-			link(site.nav.items, `${base}/items`),
-			link(site.nav.create, `${base}/new`),
-			link(site.nav.settings, `${base}/settings`),
-			authed ? link(site.nav.logout, `${base}/logout`) : "",
-		]).join("");
-		const side = site.layout.nav === "side" ? ";flex-direction:column;float:left;width:160px" : "";
-		const nav = `<nav class="${cls()}" style="display:flex;gap:12px;padding:8px${side}">${link(site.name, `${base}/`)}${links}</nav>`;
-		const main = `<main class="${cls()}" style="padding:12px">${wrap(body)}</main>`;
-		const layout = site.layout.nav === "bottom" ? main + nav : nav + main;
-		return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} · ${esc(site.name)}</title></head><body${attrs(
-			{ "data-base": base, "data-gate": site.gate },
-		)}>${layout}<script src="${base}/app.js"></script></body></html>`;
-	};
-
-	return { base, wrap, link, button, page, attrs };
+	return { base, wrap, link, button, icon, block, attrs, cls };
 }

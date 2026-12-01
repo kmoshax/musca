@@ -1,25 +1,25 @@
-import { type Item, pick, type Rng, type Site, shuffle } from "../sitegen/site";
+import { type Item, pick, type Rng, type Site } from "../sitegen/site";
 import type { Session } from "../sitegen/state";
-import { ADJECTIVES, NOUNS, TOGGLES } from "../sitegen/vocab";
+import { ADJECTIVES, NOUNS } from "../sitegen/vocab";
 
 export type Task =
 	| { kind: "signin" }
 	| { kind: "search"; query: string }
 	| { kind: "save"; item: Item }
 	| { kind: "create"; values: Record<string, string> }
-	| { kind: "toggle"; index: number };
+	| { kind: "toggle"; index: number; name: string };
 
 export type Goal = { task: Task; text: string; start: string };
 
-const START = ["/", "/items", "/new", "/settings", "/login"];
+const START = ["/", "/items", "/new", "/settings", "/login", "/items?q="];
 
-const FIELD_WORDS: Record<string, [string, string]> = {
-	title: ["title", "العنوان"],
-	price: ["price", "السعر"],
-	category: ["category", "الفئة"],
-	condition: ["condition", "الحالة"],
-	description: ["description", "الوصف"],
-	location: ["location", "المدينة"],
+const FIELD_WORDS: Record<string, string[]> = {
+	title: ["title", "name"],
+	price: ["price", "cost"],
+	category: ["category", "type"],
+	condition: ["condition", "state"],
+	description: ["description", "details"],
+	location: ["location", "city"],
 };
 
 function fieldValue(r: Rng, site: Site, key: string): string {
@@ -27,7 +27,7 @@ function fieldValue(r: Rng, site: Site, key: string): string {
 	if (field?.options) return pick(r, field.options);
 	if (key === "price") return String(5 + Math.floor(r() * 500));
 	if (key === "description") return `${pick(r, ADJECTIVES)} and ${pick(r, ADJECTIVES)}`;
-	if (key === "location") return pick(r, ["Cairo", "Giza", "Alexandria", "Tanta"]);
+	if (key === "location") return pick(r, ["Cairo", "Giza", "Alexandria", "Boston", "Lyon"]);
 	return `${pick(r, ADJECTIVES)} ${pick(r, NOUNS)}`;
 }
 
@@ -40,38 +40,55 @@ function sample(r: Rng, site: Site): Task {
 		const keys = site.fields.filter((f) => f.required || r() < 0.4).map((f) => f.key);
 		return { kind, values: Object.fromEntries(keys.map((k) => [k, fieldValue(r, site, k)])) };
 	}
-	if (kind === "toggle") return { kind, index: Math.floor(r() * TOGGLES.length) };
+	if (kind === "toggle") {
+		const index = Math.floor(r() * site.toggles.length);
+		return { kind, index, name: site.toggles[index] ?? "" };
+	}
 	return { kind: "signin" };
 }
 
 function phrase(r: Rng, task: Task): string {
-	const ar = r() < 0.3;
 	switch (task.kind) {
 		case "signin":
-			return ar ? "سجل الدخول" : pick(r, ["Sign in", "Log in to your account"]);
-		case "search":
-			return ar ? `ابحث عن ${task.query}` : pick(r, [`Search for ${task.query}`, `Find ${task.query}`]);
-		case "save":
-			return ar
-				? `احفظ ${task.item.name}`
-				: pick(r, [`Save the ${task.item.name}`, `Add the ${task.item.name} to your list`]);
+			return pick(r, ["Sign in", "Log in to your account", "Log into the site", "Sign into your account"]);
+		case "search": {
+			const q = task.query;
+			return pick(r, [
+				`Search for ${q}`,
+				`Find ${q}`,
+				`Look up ${q}`,
+				`Search the store for ${q}`,
+				`Show me results for ${q}`,
+			]);
+		}
+		case "save": {
+			const n = task.item.name;
+			return pick(r, [
+				`Save the ${n}`,
+				`Add the ${n} to your list`,
+				`Add ${n} to the cart`,
+				`Bookmark the ${n}`,
+				`Keep the ${n} for later`,
+			]);
+		}
 		case "create": {
-			const parts = Object.entries(task.values).map(([k, v]) => `${FIELD_WORDS[k]?.[ar ? 1 : 0] ?? k} ${v}`);
-			return ar
-				? `اعمل إعلان: ${parts.join("، ")}`
-				: `${pick(r, ["Create a listing", "List an item"])}: ${parts.join(", ")}`;
+			const parts = Object.entries(task.values).map(([k, v]) => `${pick(r, FIELD_WORDS[k] ?? [k])} ${v}`);
+			return `${pick(r, ["Create a listing", "List an item", "Post an ad", "Sell an item"])} with ${parts.join(", ")}`;
 		}
-		case "toggle": {
-			const name = TOGGLES[task.index]?.[ar ? 1 : 0] ?? "";
-			return ar ? `فعّل ${name}` : pick(r, [`Turn on ${name}`, `Enable ${name}`]);
-		}
+		case "toggle":
+			return pick(r, [
+				`Turn on ${task.name}`,
+				`Enable ${task.name}`,
+				`Switch on ${task.name}`,
+				`Activate ${task.name}`,
+			]);
 	}
 }
 
 export function makeGoal(r: Rng, site: Site): Goal {
 	const task = sample(r, site);
 	const creds = `(username ${site.creds.user}, password ${site.creds.pass})`;
-	return { task, text: `${phrase(r, task)} ${creds}`, start: pick(r, shuffle(r, START)) };
+	return { task, text: `${phrase(r, task)} ${creds}`, start: pick(r, START) };
 }
 
 export function achieved(task: Task, s: Session): boolean {

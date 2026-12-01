@@ -1,10 +1,9 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { type Action, act, type Outcome } from "../browser/act";
 import { type Observation, observe } from "../browser/observe";
 import { openView, type View } from "../browser/view";
 import { goalTexts } from "../goal";
+import { jsonlWriter } from "../jsonl";
 import { candidates } from "../policy/novelty";
 import { startServer } from "../sitegen/server";
 import { makeSite, pick, rng } from "../sitegen/site";
@@ -25,7 +24,7 @@ const { values } = parseArgs({
 	},
 });
 
-type Step = { obs: Observation; state: Session; expert: Action; taken: Action; noise: boolean; outcome: Outcome };
+type Step = { obs: Observation; state: Session; expert: Action[]; taken: Action; noise: boolean; outcome: Outcome };
 type Result = { goal: Goal; steps: Step[]; success: boolean; stuck: string | null };
 
 const noise = Number(values.noise);
@@ -39,7 +38,7 @@ async function episode(v: View, seed: number, n: number): Promise<Result> {
 	for (let i = 0; i < Number(values.steps); i++) {
 		const obs = await observe(v);
 		const state = await sessionState(v, site);
-		let wanted: Action | null;
+		let wanted: Action[] | null;
 		try {
 			wanted = expert(obs, site, goal.task, state);
 		} catch (err) {
@@ -48,17 +47,17 @@ async function episode(v: View, seed: number, n: number): Promise<Result> {
 		if (!wanted) return { goal, steps, success: true, stuck: null };
 		const forced = r() < noise;
 		const options = forced ? candidates(obs, goalTexts(goal.text)) : [];
-		const taken = forced && options.length ? pick(r, options).action : wanted;
+		const noisy = forced && options.length > 0;
+		const taken = noisy ? pick(r, options).action : pick(r, wanted);
 		const outcome = await act(v, taken);
-		steps.push({ obs, state, expert: wanted, taken, noise: taken !== wanted, outcome });
+		steps.push({ obs, state, expert: wanted, taken, noise: noisy, outcome });
 	}
 	const success = achieved(goal.task, await sessionState(v, site));
 	return { goal, steps, success, stuck: success ? null : "out of steps" };
 }
 
 const server = startServer();
-mkdirSync(dirname(values.out), { recursive: true });
-const writer = Bun.file(values.out).writer();
+const writer = jsonlWriter(values.out);
 const seeds = Array.from({ length: Number(values.sites) }, (_, i) => Number(values.seed) + i);
 const tally = new Map<string, { runs: number; success: number; steps: number; noisy: number }>();
 const expiry = { runs: 0, success: 0 };
@@ -68,7 +67,7 @@ async function collectSite(seed: number) {
 	for (let n = 0; n < Number(values.episodes); n++) {
 		const v = await openView();
 		const res = await episode(v, seed, n).finally(() => v.view.close());
-		writer.write(`${JSON.stringify({ seed, episode: n, ...res })}\n`);
+		writer.write({ seed, episode: n, ...res });
 		const t = tally.get(res.goal.task.kind) ?? { runs: 0, success: 0, steps: 0, noisy: 0 };
 		t.runs++;
 		t.success += res.success ? 1 : 0;

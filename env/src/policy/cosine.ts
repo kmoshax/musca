@@ -10,6 +10,7 @@ const describe = (obs: Observation, c: Candidate): string => {
 		return `click ${n?.role ?? ""} ${n?.name ?? ""}`;
 	}
 	if (a.kind === "type") return `type "${a.text}" into ${obs.nodes[a.node]?.name ?? "field"}`;
+	if (a.kind === "press") return `press Enter in ${obs.nodes[a.node]?.name ?? "field"}`;
 	if (a.kind === "select") return `select ${a.option} in ${obs.nodes[a.node]?.name ?? "list"}`;
 	if (a.kind === "request") return `send ${obs.requests[a.index]?.method ?? ""} ${obs.requests[a.index]?.path ?? ""}`;
 	return "go back";

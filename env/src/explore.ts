@@ -1,9 +1,8 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { type Action, act, type Outcome } from "./browser/act";
 import { type Observation, observe } from "./browser/observe";
 import { openView, type View } from "./browser/view";
+import { jsonlWriter } from "./jsonl";
 import { type Archive, type Cell, chooseCell, remember } from "./policy/archive";
 import { candidates, chooseNovel, type Novelty, novelty, stateKey } from "./policy/novelty";
 import { startServer } from "./sitegen/server";
@@ -82,8 +81,7 @@ async function episode(v: View, ex: Explorer, n: number, steps: number) {
 }
 
 const server = startServer();
-mkdirSync(dirname(values.out), { recursive: true });
-const writer = Bun.file(values.out).writer();
+const writer = jsonlWriter(values.out);
 const seeds = Array.from({ length: Number(values.sites) }, (_, i) => Number(values.seed) + i);
 const t0 = performance.now();
 
@@ -92,7 +90,7 @@ async function exploreSite(seed: number) {
 	for (let n = 0; n < Number(values.episodes); n++) {
 		const v = await openView();
 		const ep = await episode(v, ex, n, Number(values.steps)).finally(() => v.view.close());
-		writer.write(`${JSON.stringify(ep)}\n`);
+		writer.write(ep);
 	}
 	console.log(`site ${seed}: ${ex.archive.size} states, ${ex.replayMisses} replays cut short`);
 }

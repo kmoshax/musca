@@ -34,8 +34,10 @@ export function candidates(obs: Observation, texts: string[]): Candidate[] {
 	for (const n of obs.nodes) {
 		if (n.disabled) continue;
 		if (CLICKABLE.has(n.role)) out.push({ action: { kind: "click", node: n.id }, key: `click:${n.role}:${n.name}` });
-		if (TEXT.has(n.role))
+		if (TEXT.has(n.role)) {
 			for (const text of texts) out.push({ action: { kind: "type", node: n.id, text }, key: `type:${n.name}:${text}` });
+			out.push({ action: { kind: "press", node: n.id, key: "Enter" }, key: `press:${n.name}:Enter` });
+		}
 		if (n.role === "combobox")
 			for (const option of (n.options ?? []).slice(1))
 				out.push({ action: { kind: "select", node: n.id, option }, key: `select:${n.name}:${option}` });

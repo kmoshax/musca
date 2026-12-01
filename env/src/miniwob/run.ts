@@ -1,8 +1,7 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { openView } from "../browser/view";
 import { goalTexts } from "../goal";
+import { jsonlWriter } from "../jsonl";
 import { cosinePolicy } from "../policy/cosine";
 import { candidates } from "../policy/novelty";
 import { pick, rng } from "../sitegen/site";
@@ -45,8 +44,7 @@ const out = values.out ?? `../data/miniwob-${values.policy}.jsonl`;
 const server = serveMiniwob(Number(values.port));
 const tasks = values.tasks === "all" ? miniwobTasks() : values.tasks.split(",");
 const episodes = Number(values.episodes);
-mkdirSync(dirname(out), { recursive: true });
-const writer = Bun.file(out).writer();
+const writer = jsonlWriter(out);
 const results = new Map<string, { success: number; reward: number; errors: number }>();
 
 async function runOne(task: string) {
@@ -64,7 +62,7 @@ async function runOne(task: string) {
 		if (!result) continue;
 		if (result.status.raw > 0) totals.success++;
 		totals.reward += result.status.raw;
-		writer.write(`${JSON.stringify({ task, episode: ep, ...result })}\n`);
+		writer.write({ task, episode: ep, ...result });
 	}
 	results.set(task, totals);
 }

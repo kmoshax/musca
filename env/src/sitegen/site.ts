@@ -25,7 +25,7 @@ export function shuffle<T>(r: Rng, xs: readonly T[]): T[] {
 }
 
 export type Field = { key: string; kind: FieldKind; label: string; required: boolean; options?: string[] };
-export type Item = { id: number; name: string; price: number };
+export type Item = { id: number; name: string; price: number; rating: number; reviews: number };
 export type Gate = "hidden" | "disabled" | "error";
 export type ClickStyle = "native" | "role" | "bare";
 
@@ -42,7 +42,17 @@ export type Site = {
 	loginEverywhere: boolean;
 	expiresAfter: number | null;
 	creds: { user: string; pass: string };
-	layout: { nav: "top" | "side" | "bottom"; depth: number; clickStyle: ClickStyle; salt: string };
+	layout: {
+		nav: "top" | "side" | "bottom";
+		depth: number;
+		clickStyle: ClickStyle;
+		salt: string;
+		menu: "flat" | "collapsed";
+		cookie: "none" | "bar" | "modal";
+		popup: boolean;
+		iconLabels: number;
+		pageSize: number;
+	};
 };
 
 const choose = <T extends Record<string, readonly string[]>>(r: Rng, table: T) =>
@@ -60,10 +70,12 @@ export function makeSite(seed: number): Site {
 			required: i === 0 || r() < 0.5,
 			options: f.options ? shuffle(r, f.options) : undefined,
 		}));
-	const items = Array.from({ length: 6 + Math.floor(r() * 10) }, (_, i) => ({
+	const items = Array.from({ length: 16 + Math.floor(r() * 40) }, (_, i) => ({
 		id: 100 + Math.floor(r() * 900) * 10 + i,
 		name: `${pick(r, ADJECTIVES)} ${pick(r, NOUNS)}`,
 		price: 5 + Math.floor(r() * 495),
+		rating: Math.round((2.5 + r() * 2.5) * 10) / 10,
+		reviews: Math.floor(r() * 900),
 	}));
 	return {
 		seed,
@@ -73,7 +85,7 @@ export function makeSite(seed: number): Site {
 		placeholders: choose(r, PLACEHOLDERS),
 		fields,
 		items,
-		toggles: TOGGLES.map((t) => pick(r, t)),
+		toggles: shuffle(r, TOGGLES).slice(0, 3),
 		gate: pick(r, ["hidden", "disabled", "error"] as const),
 		loginEverywhere: r() < 0.5,
 		expiresAfter: r() < 0.4 ? 4 + Math.floor(r() * 12) : null,
@@ -83,6 +95,11 @@ export function makeSite(seed: number): Site {
 			depth: Math.floor(r() * 4),
 			clickStyle: pick(r, ["native", "role", "bare"] as const),
 			salt: (seed * 2654435761).toString(36).slice(-4),
+			menu: r() < 0.35 ? "collapsed" : "flat",
+			cookie: pick(r, ["none", "bar", "bar", "modal"] as const),
+			popup: r() < 0.4,
+			iconLabels: r(),
+			pageSize: pick(r, [8, 12, 24]),
 		},
 	};
 }

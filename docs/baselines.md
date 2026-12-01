@@ -21,13 +21,20 @@ because similarity reads meaning but not reasoning or sequence. Nine tasks reach
 
 ## Oracle on procedural sites (training data, not a baseline)
 
-The oracle reads the site's true spec and the server's session, and decides the next action
-from wherever it is. A share of its steps is replaced by a random action; every step records
-both what was done and what the oracle would have done, so recovery is labelled too.
+English only. Pages carry a header with search, a menu that is sometimes collapsed, an account
+dropdown, category links, filters, product cards with ads and pagination, a footer, a cookie
+banner (bar or blocking modal) and a newsletter popup: 62–207 elements per page (median 68,
+pulled down by sign-in pages), against 189 on Wikipedia and 489–533 on GitHub and Craigslist.
 
-| Forced mistakes | Episodes | Success         | Notes                                                     |
-| --------------- | -------- | --------------- | --------------------------------------------------------- |
-| 0%              | 36       | 100%            | sign in, search, save, create a listing, change a setting |
-| 20%             | 120      | 100%            |                                                           |
-| 25%             | 200      | 100%            | the session expired mid-task in 13, all recovered         |
-| 35%             | 120      | 92–100% by task | 4 ran out of steps                                        |
+The oracle reads the site's true spec, the server's session and hidden `data-oracle` tags, and
+returns every valid next action (65% of steps have more than one: header search or page
+search, button or Enter, card or item page, menu or account dropdown). The collector takes one
+at random, or a random action instead for a share of steps, and records the full set.
+
+| Forced mistakes | Episodes | Success | Notes                                                                                      |
+| --------------- | -------- | ------- | ------------------------------------------------------------------------------------------ |
+| 0%              | 60       | 100%    | sign in, search, save, create a listing, change a setting                                  |
+| 25%             | 240      | 97.5%   | a cookie banner or popup in 208; the session expired in 7, 6 recovered; 5 ran out of steps |
+
+The MiniWoB baselines above were measured before the observation kept grouping containers and
+before press-Enter existed; they are rerun before any trained model is compared with them.

@@ -8,7 +8,10 @@ A page is a graph of elements, not pixels and not HTML. Each node carries:
 - `name`: the accessible name (aria-label, label, placeholder, text, title, alt)
 - `value`, `disabled`, `required`, `invalid`, `checked`
 - `box`: position and size, normalised to the viewport
-- `parent`: the nearest observed ancestor
+- `parent`: the nearest observed ancestor, where containers that group two or more observed
+  elements (a product card, a form, a dialog) are kept as nodes of their own
+- `hint`: the generator's `data-oracle` tag, read only by the oracle and dropped before any
+  model sees the page
 
 Next to the graph sit the **requests** the page sent (method, path with ids replaced by
 `:id`, body keys). Each one is a candidate action.
@@ -18,7 +21,7 @@ network only sees the vectors and the structure.
 
 ## Actions
 
-`click(node)` · `type(node, text)` · `select(node, option)` · `back` · `request(k)`
+`click(node)` · `type(node, text)` · `press(node, Enter)` · `select(node, option)` · `back` · `request(k)`
 
 Text typed comes from the goal (copied spans) or from the page, so the action space stays
 finite.
@@ -39,8 +42,7 @@ between pages, not the whole next page.
 ## Data
 
 All of it labels itself:
-1. **Procedural sites** (`env/src/sitegen`): seeded sites with randomised labels (English and
-   Arabic synonyms), layouts, nesting, clickable styles, field sets, submit gates, login
+1. **Procedural sites** (`env/src/sitegen`): seeded sites, English first, with randomised labels, layouts, nesting, clickable styles, field sets, submit gates, login
    requirements and session expiry. The server keeps the true state, so every goal is checked
    exactly.
 2. **Exploration**: random and, later, curiosity-driven actions record

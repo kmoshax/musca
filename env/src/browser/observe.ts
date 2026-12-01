@@ -12,6 +12,7 @@ export type Node = {
 	options: string[] | null;
 	box: [number, number, number, number];
 	parent: number;
+	hint: string | null;
 };
 
 export type Request = { method: string; path: string; keys: string[]; body: string | null; status: number | null };
@@ -28,6 +29,7 @@ function extract(): Omit<Observation, "requests"> {
 		H2: "heading",
 		H3: "heading",
 		LABEL: "label",
+		IMG: "img",
 	};
 	const INTERACTIVE = new Set(["link", "button", "textbox", "combobox", "checkbox", "switch", "searchbox", "radio"]);
 	const vw = innerWidth || 1;
@@ -48,7 +50,7 @@ function extract(): Omit<Observation, "requests"> {
 						? "button"
 						: "textbox";
 		}
-		const byTag = ROLES[el.tagName];
+		const byTag = ROLES[el.tagName] ?? GROUP_ROLES[el.tagName];
 		if (byTag) return byTag;
 		if (el.hasAttribute("onclick") || getComputedStyle(el).cursor === "pointer") return "clickable";
 		return "text";
@@ -78,21 +80,62 @@ function extract(): Omit<Observation, "requests"> {
 		return (text || el.getAttribute("title") || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim().slice(0, 80);
 	};
 
+	const GROUP_ROLES: Record<string, string> = {
+		NAV: "navigation",
+		HEADER: "banner",
+		FOOTER: "contentinfo",
+		MAIN: "main",
+		ASIDE: "complementary",
+		FORM: "form",
+		ARTICLE: "article",
+		SECTION: "region",
+		UL: "list",
+		OL: "list",
+		LI: "listitem",
+		DIALOG: "dialog",
+	};
+
+	const kept: { el: Element; role: string; name: string }[] = [];
+	const keptBy = new Map<Element, { role: string; name: string }>();
 	for (const el of document.body.querySelectorAll("*")) {
-		if (["SCRIPT", "STYLE", "NOSCRIPT", "OPTION"].includes(el.tagName)) continue;
+		if (["SCRIPT", "STYLE", "NOSCRIPT", "OPTION", "svg"].includes(el.tagName) || el.closest("svg")) continue;
 		const rect = el.getBoundingClientRect();
 		const style = getComputedStyle(el);
 		if (rect.width === 0 || rect.height === 0 || style.visibility === "hidden" || style.display === "none") continue;
 		let role = roleOf(el);
-		if (role === "clickable" && el.parentElement && index.has(el.parentElement)) {
-			const p = nodes[index.get(el.parentElement) as number];
-			if (p && (INTERACTIVE.has(p.role) || p.role === "clickable")) continue;
-		}
+		if (role === "clickable" && el.parentElement?.closest("a,button,[role=button],[role=link],[onclick],[data-act]"))
+			continue;
 		const name = nameOf(el, role);
-		if (role === "text" && !name) continue;
+		if ((role === "text" || role === "img") && !name) continue;
+		if (GROUP_ROLES[el.tagName] && !name) continue;
 		if (role === "label" && el.querySelector("input,select,textarea")) role = "text";
+		kept.push({ el, role, name });
+		keptBy.set(el, { role, name });
+		if (kept.length >= 400) break;
+	}
+
+	const branches = new Map<Element, Set<Element>>();
+	for (const { el } of kept) {
+		let child: Element = el;
+		for (let anc = el.parentElement; anc && anc !== document.body; anc = anc.parentElement) {
+			const set = branches.get(anc) ?? new Set<Element>();
+			set.add(child);
+			branches.set(anc, set);
+			child = anc;
+		}
+	}
+	const groups = new Set(
+		[...branches.entries()].filter(([el, set]) => set.size >= 2 && !keptBy.has(el)).map(([el]) => el),
+	);
+
+	for (const el of document.body.querySelectorAll("*")) {
+		const item = keptBy.get(el);
+		if (!item && !groups.has(el)) continue;
+		const role = item?.role ?? el.getAttribute("role") ?? GROUP_ROLES[el.tagName] ?? "group";
+		const name = item?.name ?? el.getAttribute("aria-label") ?? "";
 		let anc = el.parentElement;
 		while (anc && !index.has(anc)) anc = anc.parentElement;
+		const rect = el.getBoundingClientRect();
 		const input = el as HTMLInputElement;
 		const node: Node = {
 			id: nodes.length,
@@ -106,11 +149,12 @@ function extract(): Omit<Observation, "requests"> {
 			options: el.tagName === "SELECT" ? [...(el as HTMLSelectElement).options].map((o) => o.text) : null,
 			box: [rect.x / vw, rect.y / vh, rect.width / vw, rect.height / vh],
 			parent: anc ? (index.get(anc) as number) : -1,
+			hint: el.getAttribute("data-oracle"),
 		};
 		el.setAttribute("data-musca", String(node.id));
 		index.set(el, node.id);
 		nodes.push(node);
-		if (nodes.length >= 400) break;
+		if (nodes.length >= 600) break;
 	}
 	return { url: location.href, title: document.title, nodes };
 }
