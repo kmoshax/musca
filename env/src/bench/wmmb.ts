@@ -19,6 +19,7 @@ const { values } = parseArgs({
 		results: { type: "string", default: "../results/wmmb" },
 		traces: { type: "string", default: "../data/wmmb-traces.jsonl" },
 		parallel: { type: "string", default: "3" },
+		"time-limit": { type: "string", default: "150" },
 	},
 });
 
@@ -52,7 +53,9 @@ async function runTask(task: RealTask, policy: Policy, trial: number) {
 		const lines: string[] = [];
 		const done = async (obs: { url: string }) =>
 			task.done({ url: new URL(obs.url), js: (script) => evaluate(v, script) });
-		const res = await rollout(v, policy, task.goal, 7 + trial, done, Number(values.steps), (l) => lines.push(l));
+		const limit = Number(values["time-limit"]) * 1000;
+		const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`no result within ${limit / 1000}s`)), limit));
+		const res = await Promise.race([rollout(v, policy, task.goal, 7 + trial, done, Number(values.steps), (l) => lines.push(l)), timeout]);
 		return { success: res.success, steps: res.steps, error: null as string | null, trace: lines };
 	} catch (err) {
 		return { success: false, steps: 0, error: (err as Error).message, trace: [] as string[] };
