@@ -6,11 +6,10 @@ import { goalTexts } from "../goal";
 import { jsonlWriter } from "../jsonl";
 import { candidates } from "../policy/novelty";
 import { startServer } from "../sitegen/server";
-import { makeSite, pick, rng } from "../sitegen/site";
+import { pick, rng } from "../sitegen/site";
 import type { Session } from "../sitegen/state";
 import { openSite, sessionState } from "../sites";
-import { expert } from "./expert";
-import { achieved, type Goal, makeGoal } from "./tasks";
+import { type Scenario, scenario } from "./scenario";
 
 const { values } = parseArgs({
 	options: {
@@ -25,34 +24,39 @@ const { values } = parseArgs({
 });
 
 type Step = { obs: Observation; state: Session; expert: Action[]; taken: Action; noise: boolean; outcome: Outcome };
-type Result = { goal: Goal; steps: Step[]; success: boolean; stuck: string | null };
+type Result = {
+	goal: { text: string; start: string; kind: string; task: string };
+	steps: Step[];
+	success: boolean;
+	stuck: string | null;
+};
 
 const noise = Number(values.noise);
 
 async function episode(v: View, seed: number, n: number): Promise<Result> {
-	const site = makeSite(seed);
 	const r = rng(seed * 7919 + n);
-	const goal = makeGoal(r, site);
-	await openSite(v, seed, goal.start);
+	const sc: Scenario = scenario(seed, r);
+	const goal = { text: sc.goal, start: sc.start, kind: sc.kind, task: sc.task };
+	await openSite(v, seed, sc.start);
 	const steps: Step[] = [];
 	for (let i = 0; i < Number(values.steps); i++) {
 		const obs = await observe(v, { crops: true });
-		const state = await sessionState(v, site);
+		const state = await sessionState(v, { seed });
 		let wanted: Action[] | null;
 		try {
-			wanted = expert(obs, site, goal.task, state);
+			wanted = sc.expert(obs, state);
 		} catch (err) {
 			return { goal, steps, success: false, stuck: (err as Error).message };
 		}
 		if (!wanted) return { goal, steps, success: true, stuck: null };
 		const forced = r() < noise;
-		const options = forced ? candidates(obs, goalTexts(goal.text)) : [];
+		const options = forced ? candidates(obs, goalTexts(sc.goal)) : [];
 		const noisy = forced && options.length > 0;
 		const taken = noisy ? pick(r, options).action : pick(r, wanted);
 		const outcome = await act(v, taken);
 		steps.push({ obs, state, expert: wanted, taken, noise: noisy, outcome });
 	}
-	const success = achieved(goal.task, await sessionState(v, site));
+	const success = sc.achieved(await sessionState(v, { seed }));
 	return { goal, steps, success, stuck: success ? null : "out of steps" };
 }
 
@@ -68,12 +72,12 @@ async function collectSite(seed: number) {
 		const v = await openView();
 		const res = await episode(v, seed, n).finally(() => v.view.close());
 		writer.write({ seed, episode: n, ...res });
-		const t = tally.get(res.goal.task.kind) ?? { runs: 0, success: 0, steps: 0, noisy: 0 };
+		const t = tally.get(`${res.goal.kind}:${res.goal.task}`) ?? { runs: 0, success: 0, steps: 0, noisy: 0 };
 		t.runs++;
 		t.success += res.success ? 1 : 0;
 		t.steps += res.steps.length;
 		t.noisy += res.steps.filter((s) => s.noise).length;
-		tally.set(res.goal.task.kind, t);
+		tally.set(`${res.goal.kind}:${res.goal.task}`, t);
 		if (res.steps.some((s) => s.state.expired)) {
 			expiry.runs++;
 			expiry.success += res.success ? 1 : 0;

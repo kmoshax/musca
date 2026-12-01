@@ -14,7 +14,7 @@ const { values } = parseArgs({
 });
 
 type Recorded = { obs: Observation; expert: Action[]; taken: Action; outcome: { error: string | null } };
-type Episode = { seed: number; goal: { text: string; task: { kind: string } }; steps: Recorded[] };
+type Episode = { seed: number; goal: { text: string; kind: string; task: string }; steps: Recorded[] };
 
 const writer = jsonlWriter(values.out);
 let kept = 0;
@@ -33,7 +33,7 @@ for (const line of lines) {
 			unlabelled++;
 			continue;
 		}
-		writer.write({ seed: ep.seed, task: ep.goal.task.kind, ...row, valid });
+		writer.write({ seed: ep.seed, task: `${ep.goal.kind}:${ep.goal.task}`, ...row, valid });
 		kept++;
 	}
 }

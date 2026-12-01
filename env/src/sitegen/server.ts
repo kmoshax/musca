@@ -1,7 +1,10 @@
-import { chrome } from "./chrome";
+import { chrome, shopFrame } from "./chrome";
+import { contentRoute } from "./content/routes";
+import { type ContentSite, makeContentSite } from "./content/site";
+import type { Kind } from "./content/vocab";
 import { pages } from "./pages";
 import { ui } from "./render";
-import { makeSite, rng, type Site } from "./site";
+import { makeSite, pick, rng, type Site } from "./site";
 import { newSession, type Session } from "./state";
 
 export const PORT = Number(process.env.MUSCA_PORT ?? 4917);
@@ -10,13 +13,23 @@ const built = await Bun.build({ entrypoints: [`${import.meta.dir}/client.ts`], t
 if (!built.success) throw new AggregateError(built.logs, "client build failed");
 const clientJs = await (built.outputs[0] as Blob).text();
 
-const sites = new Map<number, Site>();
+export type AnySite = { kind: "shop"; site: Site } | { kind: Kind; site: ContentSite };
+
+const KINDS = ["shop", "news", "video", "forum", "wiki"] as const;
+export const siteKind = (seed: number) => pick(rng(seed ^ 0x4b1d), KINDS);
+
+export function anySite(seed: number): AnySite {
+	const kind = siteKind(seed);
+	return kind === "shop" ? { kind, site: makeSite(seed) } : { kind, site: makeContentSite(seed, kind) };
+}
+
+const sites = new Map<number, AnySite>();
 const sessions = new Map<string, Session>();
 
 function siteFor(seed: number) {
 	const known = sites.get(seed);
 	if (known) return known;
-	const site = makeSite(seed);
+	const site = anySite(seed);
 	sites.set(seed, site);
 	return site;
 }
@@ -44,14 +57,13 @@ const isProtected = (site: Site, path: string) =>
 
 type Ctx = { req: Request; url: URL; site: Site; sess: Session; path: string };
 
-async function route({ req, url, site, sess, path }: Ctx): Promise<Response> {
+async function shopRoute({ req, url, site, sess, path }: Ctx): Promise<Response> {
 	const base = `/s/${site.seed}`;
 	const r = rng(site.seed * 31 + sess.requests);
 	const u = ui(site, r);
-	const p = pages(site, r, u, chrome(site, u));
+	const p = pages(site, r, u, chrome(shopFrame(site), u));
 	const next = url.searchParams.get("next") ?? `${base}/`;
 
-	if (path === "/app.js") return new Response(clientJs, { headers: { "content-type": "text/javascript" } });
 	if (path === "/login" && req.method === "POST") {
 		const form = await req.formData();
 		if (form.get("user") !== site.creds.user || form.get("pass") !== site.creds.pass)
@@ -93,14 +105,6 @@ async function route({ req, url, site, sess, path }: Ctx): Promise<Response> {
 			),
 		);
 	}
-	if (path === "/api/consent" && req.method === "POST") {
-		sess.consent = true;
-		return Response.json({ consent: true });
-	}
-	if (path === "/api/popup" && req.method === "POST") {
-		sess.popupDismissed = true;
-		return Response.json({ dismissed: true });
-	}
 	const save = /^\/api\/items\/(\d+)\/save$/.exec(path);
 	if (save && req.method === "POST") {
 		const id = Number(save[1]);
@@ -130,6 +134,20 @@ function state(url: URL) {
 		: Response.json({ error: "no such session" }, { status: 404 });
 }
 
+async function route(req: Request, url: URL, any: AnySite, sess: Session, path: string): Promise<Response> {
+	if (path === "/app.js") return new Response(clientJs, { headers: { "content-type": "text/javascript" } });
+	if (path === "/api/consent" && req.method === "POST") {
+		sess.consent = true;
+		return Response.json({ consent: true });
+	}
+	if (path === "/api/popup" && req.method === "POST") {
+		sess.popupDismissed = true;
+		return Response.json({ dismissed: true });
+	}
+	if (any.kind === "shop") return shopRoute({ req, url, site: any.site, sess, path });
+	return contentRoute({ req, url, site: any.site, sess, path }, { html, redirect, notFound });
+}
+
 export function startServer() {
 	return Bun.serve({
 		port: PORT,
@@ -138,20 +156,23 @@ export function startServer() {
 			if (url.pathname === "/__musca/state") return state(url);
 			const m = /^\/s\/(\d+)(\/.*)?$/.exec(url.pathname);
 			if (!m) return notFound();
-			const site = siteFor(Number(m[1]));
+			const any = siteFor(Number(m[1]));
+			const { seed, expiresAfter } = any.site;
 			const path = m[2] ?? "/";
-			const { sid, sess, fresh } = sessionFor(req, site.seed);
+			const { sid, sess, fresh } = sessionFor(req, seed);
 			if (path !== "/app.js") sess.requests++;
-			if (site.expiresAfter && sess.authed && !sess.expired && sess.requests >= site.expiresAfter) {
+			if (expiresAfter && sess.authed && !sess.expired && sess.requests >= expiresAfter) {
 				sess.authed = false;
 				sess.expired = true;
 			}
 			if (!path.startsWith("/api/") && path !== "/app.js") {
+				if (path !== "/random" && sess.path !== "/random") sess.viaRandom = false;
 				sess.path = path;
+				sess.url = path + url.search;
 				sess.views++;
 			}
-			const res = await route({ req, url, site, sess, path });
-			if (fresh) res.headers.append("set-cookie", `sid${site.seed}=${sid}; Path=/s/${site.seed}; HttpOnly`);
+			const res = await route(req, url, any, sess, path);
+			if (fresh) res.headers.append("set-cookie", `sid${seed}=${sid}; Path=/s/${seed}; HttpOnly`);
 			return res;
 		},
 	});

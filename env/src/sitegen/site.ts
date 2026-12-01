@@ -29,6 +29,32 @@ export type Item = { id: number; name: string; price: number; rating: number; re
 export type Gate = "hidden" | "disabled" | "error";
 export type ClickStyle = "native" | "role" | "bare";
 
+export type Layout = {
+	nav: "top" | "side" | "bottom";
+	depth: number;
+	clickStyle: ClickStyle;
+	salt: string;
+	menu: "flat" | "collapsed";
+	cookie: "none" | "bar" | "modal";
+	popup: boolean;
+	iconLabels: number;
+	pageSize: number;
+};
+
+export function makeLayout(r: Rng, seed: number): Layout {
+	return {
+		nav: pick(r, ["top", "side", "bottom"] as const),
+		depth: Math.floor(r() * 4),
+		clickStyle: pick(r, ["native", "role", "bare"] as const),
+		salt: (seed * 2654435761).toString(36).slice(-4),
+		menu: r() < 0.35 ? "collapsed" : "flat",
+		cookie: pick(r, ["none", "bar", "bar", "modal"] as const),
+		popup: r() < 0.4,
+		iconLabels: r(),
+		pageSize: pick(r, [8, 12, 24]),
+	};
+}
+
 export type Site = {
 	seed: number;
 	name: string;
@@ -42,17 +68,7 @@ export type Site = {
 	loginEverywhere: boolean;
 	expiresAfter: number | null;
 	creds: { user: string; pass: string };
-	layout: {
-		nav: "top" | "side" | "bottom";
-		depth: number;
-		clickStyle: ClickStyle;
-		salt: string;
-		menu: "flat" | "collapsed";
-		cookie: "none" | "bar" | "modal";
-		popup: boolean;
-		iconLabels: number;
-		pageSize: number;
-	};
+	layout: Layout;
 };
 
 const choose = <T extends Record<string, readonly string[]>>(r: Rng, table: T) =>
@@ -90,16 +106,6 @@ export function makeSite(seed: number): Site {
 		loginEverywhere: r() < 0.5,
 		expiresAfter: r() < 0.4 ? 4 + Math.floor(r() * 12) : null,
 		creds: { user: `user${seed % 1000}`, pass: `pw${(seed * 7919) % 100000}` },
-		layout: {
-			nav: pick(r, ["top", "side", "bottom"] as const),
-			depth: Math.floor(r() * 4),
-			clickStyle: pick(r, ["native", "role", "bare"] as const),
-			salt: (seed * 2654435761).toString(36).slice(-4),
-			menu: r() < 0.35 ? "collapsed" : "flat",
-			cookie: pick(r, ["none", "bar", "bar", "modal"] as const),
-			popup: r() < 0.4,
-			iconLabels: r(),
-			pageSize: pick(r, [8, 12, 24]),
-		},
+		layout: makeLayout(r, seed),
 	};
 }

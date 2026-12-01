@@ -1,9 +1,8 @@
 import { parseArgs } from "node:util";
 import { openView, type View } from "../browser/view";
-import { expert } from "../oracle/expert";
-import { achieved, makeGoal } from "../oracle/tasks";
+import { type Scenario, scenario } from "../oracle/scenario";
 import { startServer } from "../sitegen/server";
-import { makeSite, rng, type Site } from "../sitegen/site";
+import { rng } from "../sitegen/site";
 import { openSite, sessionState } from "../sites";
 import { cosinePolicy, muscaPolicy, type Policy, randomPolicy } from "./policies";
 import { rollout } from "./rollout";
@@ -20,27 +19,26 @@ const { values } = parseArgs({
 	},
 });
 
-type Run = { v: View; seed: number; site: Site };
+type Run = { v: View; sc: Scenario };
 
 const POLICIES: Record<string, (run: Run) => Policy> = {
 	musca: () => muscaPolicy(values.model),
 	cosine: () => cosinePolicy,
 	random: () => randomPolicy,
 	oracle:
-		({ v, seed, site }) =>
+		({ v, sc }) =>
 		async (c) =>
-			expert(c.obs, site, makeGoal(rng(seed), site).task, await sessionState(v, site))?.[0] ?? null,
+			sc.expert(c.obs, await sessionState(v, sc))?.[0] ?? null,
 };
 
 async function run(v: View, name: string, seed: number) {
-	const site = makeSite(seed);
-	const goal = makeGoal(rng(seed), site);
-	await openSite(v, seed, goal.start);
-	const policy = (POLICIES[name] as (run: Run) => Policy)({ v, seed, site });
-	const done = async () => achieved(goal.task, await sessionState(v, site));
+	const sc = scenario(seed, rng(seed));
+	await openSite(v, seed, sc.start);
+	const policy = (POLICIES[name] as (run: Run) => Policy)({ v, sc });
+	const done = async () => sc.achieved(await sessionState(v, sc));
 	const trace = values.trace ? (line: string) => console.log(`  ${seed} ${line}`) : undefined;
-	const res = await rollout(v, policy, goal.text, seed, done, Number(values.steps), trace);
-	return { ...res, kind: goal.task.kind };
+	const res = await rollout(v, policy, sc.goal, seed, done, Number(values.steps), trace);
+	return { ...res, kind: sc.kind };
 }
 
 const server = startServer();

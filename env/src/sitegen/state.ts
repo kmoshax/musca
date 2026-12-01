@@ -10,6 +10,9 @@ export type Session = {
 	lastQuery: string | null;
 	toggles: Record<string, boolean>;
 	path: string;
+	url: string;
+	acts: string[];
+	viaRandom: boolean;
 };
 
 export const newSession = (): Session => ({
@@ -24,4 +27,7 @@ export const newSession = (): Session => ({
 	lastQuery: null,
 	toggles: {},
 	path: "/",
+	url: "/",
+	acts: [],
+	viaRandom: false,
 });

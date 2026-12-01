@@ -1,5 +1,5 @@
 import { esc, type Ui } from "./render";
-import { pick, rng, type Site, shuffle } from "./site";
+import { type Layout, pick, rng, type Site, shuffle } from "./site";
 import type { Session } from "./state";
 import { CATEGORIES, COOKIE, FOOTER, POPUP, SOCIAL } from "./vocab";
 
@@ -9,7 +9,48 @@ const BACKDROP =
 	"position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50";
 const PANEL = "background:#fff;padding:20px;max-width:420px;border-radius:8px";
 
-export function chrome(site: Site, u: Ui) {
+export type NavLink = { label: string; path: string; hint: string };
+
+export type Frame = {
+	seed: number;
+	name: string;
+	layout: Layout;
+	gate: string;
+	search: { placeholder: string; button: string; path: string };
+	links: NavLink[];
+	signin: NavLink;
+	account: NavLink[];
+	categories: { label: string; path: string }[];
+	icons: { label: string; path?: string; text?: boolean }[];
+	home: string;
+};
+
+export function shopFrame(site: Site): Frame {
+	const settingsInNav = rng(site.seed ^ 0x5e7)() < 0.5;
+	const link = (label: string, path: string, hint: string) => ({ label, path, hint });
+	return {
+		seed: site.seed,
+		name: site.name,
+		layout: site.layout,
+		gate: site.gate,
+		search: { placeholder: site.placeholders.search, button: site.actions.search, path: "/items" },
+		links: [
+			link(site.nav.home, "/", "nav-home"),
+			link(site.nav.items, "/items", "nav-items"),
+			link(site.nav.create, "/new", "nav-create"),
+			...(settingsInNav ? [link(site.nav.settings, "/settings", "nav-settings")] : []),
+		],
+		signin: link(site.nav.signin, "/login", "nav-signin"),
+		account: [link(site.nav.settings, "/settings", "nav-settings"), link(site.nav.logout, "/logout", "nav-logout")],
+		categories: shuffle(rng(site.seed ^ 0x77), CATEGORIES)
+			.slice(0, 6 + (site.seed % 3))
+			.map((c) => ({ label: c, path: `/items?q=${encodeURIComponent(c.toLowerCase())}` })),
+		icons: [{ label: "Cart", path: "/items" }, { label: "Notifications" }, { label: "Help", path: "/", text: true }],
+		home: site.nav.home,
+	};
+}
+
+export function chrome(site: Frame, u: Ui) {
 	const fixed = rng(site.seed ^ 0x51ed);
 	const words = {
 		cookie: pick(fixed, COOKIE.text),
@@ -25,16 +66,10 @@ export function chrome(site: Site, u: Ui) {
 	};
 	const b = u.base;
 	const steady = () => rng(site.seed ^ 0x77);
-	const settingsInNav = fixed() < 0.5;
+	const linkTo = (l: NavLink) => u.link(l.label, `${b}${l.path}`, { "data-oracle": l.hint });
 
 	const navLinks = (authed: boolean) =>
-		shuffle(steady(), [
-			u.link(site.nav.home, `${b}/`, { "data-oracle": "nav-home" }),
-			u.link(site.nav.items, `${b}/items`, { "data-oracle": "nav-items" }),
-			u.link(site.nav.create, `${b}/new`, { "data-oracle": "nav-create" }),
-			settingsInNav ? u.link(site.nav.settings, `${b}/settings`, { "data-oracle": "nav-settings" }) : "",
-			authed ? "" : u.link(site.nav.signin, `${b}/login`, { "data-oracle": "nav-signin" }),
-		]).join("");
+		shuffle(steady(), [...site.links.map(linkTo), authed ? "" : linkTo(site.signin)]).join("");
 
 	const nav = (authed: boolean) => {
 		const flow = site.layout.nav === "side" ? "flex-direction:column;gap:6px" : "flex-wrap:wrap;gap:12px";
@@ -46,21 +81,25 @@ export function chrome(site: Site, u: Ui) {
 
 	const account = (authed: boolean) => {
 		if (!authed) return "";
-		const items = `${u.link(site.nav.settings, `${b}/settings`, { "data-oracle": "nav-settings" })}${u.link(site.nav.logout, `${b}/logout`, { "data-oracle": "nav-logout" })}`;
+		const items = site.account.map(linkTo).join("");
 		return `${u.icon(words.account, { "data-act": "toggle", "data-target": "acctmenu", "data-oracle": "account" })}<div id="acctmenu" style="display:none">${items}</div>`;
 	};
 
 	const header = (authed: boolean) => {
-		const search = `<form role="search" data-search>${u.wrap(
-			`<input${u.attrs({ name: "q", placeholder: site.placeholders.search, "aria-label": site.placeholders.search, "data-oracle": "header-search" })}>`,
-		)}${(fixed() < 0.5 ? u.icon : u.button)(site.actions.search, { "data-act": "submitform", "data-oracle": "header-search-go" })}</form>`;
-		const icons = shuffle(steady(), [
-			u.icon("Cart", { href: `${b}/items` }),
-			u.icon("Notifications", {}),
-			u.link("Help", `${b}/`),
-		]).join("");
+		const field = `<input${u.attrs({ name: "q", placeholder: site.search.placeholder, "aria-label": site.search.placeholder, "data-oracle": "header-search" })}>`;
+		const go = (fixed() < 0.5 ? u.icon : u.button)(site.search.button, {
+			"data-act": "submitform",
+			"data-oracle": "header-search-go",
+		});
+		const search = `<form role="search" data-search data-action="${b}${site.search.path}">${u.wrap(field)}${go}</form>`;
+		const icons = shuffle(
+			steady(),
+			site.icons.map((i) =>
+				i.text ? u.link(i.label, `${b}${i.path ?? "/"}`) : u.icon(i.label, i.path ? { href: `${b}${i.path}` } : {}),
+			),
+		).join("");
 		const parts = [
-			u.link(site.name, `${b}/`),
+			u.link(site.name, `${b}/`, { "data-oracle": "nav-logo" }),
 			search,
 			site.layout.nav === "top" ? nav(authed) : "",
 			icons,
@@ -70,14 +109,9 @@ export function chrome(site: Site, u: Ui) {
 	};
 
 	const categories = () =>
-		u.block(
-			"div",
-			shuffle(steady(), CATEGORIES)
-				.slice(0, 6 + (site.seed % 3))
-				.map((c) => u.link(c, `${b}/items?q=${encodeURIComponent(c.toLowerCase())}`))
-				.join(""),
-			{ style: "display:flex;gap:10px;padding:4px 8px;font-size:13px" },
-		);
+		u.block("div", site.categories.map((c) => u.link(c.label, `${b}${c.path}`)).join(""), {
+			style: "display:flex;gap:10px;padding:4px 8px;font-size:13px",
+		});
 
 	const footer = () => {
 		const keep = steady();
@@ -126,7 +160,7 @@ export function chrome(site: Site, u: Ui) {
 
 	const crumbs = (trail: string[]) =>
 		trail.length
-			? u.block("nav", [u.link(site.nav.home, `${b}/`), ...trail.map((t) => `<span>${esc(t)}</span>`)].join(" › "), {
+			? u.block("nav", [u.link(site.home, `${b}/`), ...trail.map((t) => `<span>${esc(t)}</span>`)].join(" › "), {
 					"aria-label": "Breadcrumb",
 				})
 			: "";

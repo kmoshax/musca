@@ -46,12 +46,26 @@ function replay(method: string, path: string, body: string | null, params: Recor
 
 const failure = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+function reachablePoint(selector: string): [number, number] | null {
+	const el = document.querySelector(selector);
+	if (!el) return null;
+	for (const r of [el.getBoundingClientRect(), ...el.getClientRects()]) {
+		const x = r.x + r.width / 2;
+		const y = r.y + r.height / 2;
+		const hit = document.elementFromPoint(x, y);
+		if (hit && (hit === el || el.contains(hit))) return [x, y];
+	}
+	return null;
+}
+
 async function press(v: View, node: number): Promise<string | null> {
 	const selector = target(node);
 	const scrolled = await v.view.scrollTo(selector, { timeout: 1500 }).catch((err) => failure(err));
 	if (typeof scrolled === "string") return scrolled;
+	const point = await evaluate<[number, number] | null>(v, js(reachablePoint, selector));
+	if (!point) return `nothing at ${selector} can be reached: it is covered or off screen`;
 	return v.view
-		.click(selector, { timeout: 1500 })
+		.click(point[0], point[1])
 		.then(() => null)
 		.catch((err) => failure(err));
 }

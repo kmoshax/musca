@@ -65,14 +65,20 @@ async function save(id: string) {
 	if (res.ok) location.reload();
 }
 
+async function perform(el: HTMLElement) {
+	const res = await call("/api/act", json({ action: el.dataset.action, id: Number(el.dataset.id) }));
+	if (res.ok) location.reload();
+}
+
 async function dismiss(id: string, path: string) {
 	const res = await call(path, { method: "POST" });
 	if (res.ok) $(`#${id}`)?.remove();
 }
 
 function headerSearch(el: HTMLElement) {
-	const q = el.closest("form")?.querySelector<HTMLInputElement>("input[name=q]")?.value ?? "";
-	location.href = `${base}/items?q=${encodeURIComponent(q)}`;
+	const form = el.closest("form");
+	const q = form?.querySelector<HTMLInputElement>("input[name=q]")?.value ?? "";
+	location.href = `${form?.dataset.action ?? `${base}/items`}?q=${encodeURIComponent(q)}`;
 }
 
 function toggle(el: HTMLElement) {
@@ -88,6 +94,7 @@ const handlers: Record<string, (el: HTMLElement) => void> = {
 	search: () => results($<HTMLInputElement>("#q")?.value ?? "", 1),
 	page: (el) => results(query, Number(el.dataset.page ?? 1)),
 	save: (el) => save(el.dataset.id ?? ""),
+	act: perform,
 	submit: () => submit(),
 	apply: () => apply(),
 	toggle,

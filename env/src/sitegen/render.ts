@@ -1,5 +1,5 @@
 import { iconSvg } from "./icons";
-import { type ClickStyle, pick, type Rng, rng, type Site } from "./site";
+import { type ClickStyle, type Layout, pick, type Rng, rng } from "./site";
 
 export const esc = (s: string) =>
 	s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
@@ -13,7 +13,7 @@ export const attrs = (a: Attrs) =>
 
 export type Ui = ReturnType<typeof ui>;
 
-export function ui(site: Site, r: Rng) {
+export function ui(site: { seed: number; layout: Layout }, r: Rng) {
 	const base = `/s/${site.seed}`;
 	const look = rng(site.seed ^ 0x1c0);
 	const iconStyle = { stroke: 1.5 + look() * 1.5, size: 16 + Math.floor(look() * 9), filled: look() < 0.3 };

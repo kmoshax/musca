@@ -1,11 +1,10 @@
 import { evaluate, settle, type View } from "./browser/view";
 import { PORT } from "./sitegen/server";
-import type { Site } from "./sitegen/site";
 import type { Session } from "./sitegen/state";
 
 export const siteUrl = (seed: number, path = "/") => `http://localhost:${PORT}/s/${seed}${path}`;
 
-export async function sessionState(v: View, site: Site): Promise<Session> {
+export async function sessionState(v: View, site: { seed: number }): Promise<Session> {
 	const { cookies } = await v.view.cdp<{ cookies: { name: string; value: string }[] }>("Network.getCookies", {
 		urls: [siteUrl(site.seed)],
 	});
@@ -13,7 +12,7 @@ export async function sessionState(v: View, site: Site): Promise<Session> {
 	if (!sid) throw new Error(`no session cookie for site ${site.seed} (page ${v.view.url})`);
 	const res = await fetch(`http://localhost:${PORT}/__musca/state?seed=${site.seed}&sid=${sid}`);
 	if (!res.ok) throw new Error(`state for site ${site.seed}: ${res.status} ${await res.text()}`);
-	const { site: _site, ...state } = (await res.json()) as Session & { site: Site };
+	const { site: _site, ...state } = (await res.json()) as Session & { site: unknown };
 	return state;
 }
 
