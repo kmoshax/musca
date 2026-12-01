@@ -3,7 +3,7 @@ import { evaluate, openView, settle } from "../browser/view";
 import { jsonlWriter } from "../jsonl";
 import { cosinePolicy, muscaPolicy, type Policy, randomPolicy } from "../train/policies";
 import { rollout } from "../train/rollout";
-import { HMMB, type RealTask } from "./tasks";
+import { type RealTask, WMMB } from "./tasks";
 
 const { values } = parseArgs({
 	options: {
@@ -11,7 +11,7 @@ const { values } = parseArgs({
 		tasks: { type: "string", default: "all" },
 		steps: { type: "string", default: "12" },
 		model: { type: "string", default: "http://127.0.0.1:4930" },
-		out: { type: "string", default: "../data/hmmb.jsonl" },
+		out: { type: "string", default: "../data/wmmb.jsonl" },
 		parallel: { type: "string", default: "3" },
 	},
 });
@@ -41,7 +41,7 @@ async function runTask(task: RealTask, name: string, policy: Policy) {
 	}
 }
 
-const tasks = values.tasks === "all" ? HMMB : HMMB.filter((t) => values.tasks.split(",").includes(t.id));
+const tasks = values.tasks === "all" ? WMMB : WMMB.filter((t) => values.tasks.split(",").includes(t.id));
 const writer = jsonlWriter(values.out);
 const table: Record<string, Record<string, string>> = Object.fromEntries(tasks.map((t) => [t.id, {}]));
 const jobs = tasks.flatMap((task) => values.policies.split(",").map((name) => ({ task, name })));
@@ -66,4 +66,4 @@ const totals = Object.fromEntries(
 		.map((p) => [p, `${Object.values(table).filter((r) => r[p]?.startsWith("✓")).length}/${tasks.length}`]),
 );
 console.table(table);
-console.log("Hold My Mouse Benchmark, solved:", totals);
+console.log("Who Moved My Button?, solved:", totals);

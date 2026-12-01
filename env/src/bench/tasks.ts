@@ -16,7 +16,7 @@ const videoPlaying = async ({ url, js }: Page) =>
 	url.pathname === "/watch" &&
 	(await js<boolean>("!!document.querySelector('video') && !document.querySelector('video').paused"));
 
-export const HMMB: RealTask[] = [
+export const WMMB: RealTask[] = [
 	{
 		id: "wiki-search",
 		kind: "encyclopedia",
