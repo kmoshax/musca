@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "$(date +%T) gnome-open $*" >> "${XDG_RUNTIME_DIR:-/tmp}/musca-refused.log"
+exit 0

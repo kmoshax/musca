@@ -1,7 +1,17 @@
 import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { homedir } from "node:os";
 import { sleep } from "bun";
 import type { Request } from "./observe";
+
+process.env.PATH = `${join(import.meta.dir, "../../bin")}:${process.env.PATH ?? ""}`;
+process.env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
+for (const key of ["DISPLAY", "WAYLAND_DISPLAY"]) delete process.env[key];
+
+const STAY_ON_THE_WEB = `document.addEventListener("click", (e) => {
+	const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+	if (a && !["http:", "https:", "about:", "javascript:"].includes(new URL(a.href, location.href).protocol)) e.preventDefault();
+}, true);`;
 
 function chromePath(): string | undefined {
 	if (process.env.BUN_CHROME_PATH) return process.env.BUN_CHROME_PATH;
@@ -28,6 +38,7 @@ export async function openView(): Promise<View> {
 		backend: path ? { type: "chrome", url: false, path } : { type: "chrome", url: false },
 	});
 	await view.navigate("about:blank");
+	await view.cdp("Page.addScriptToEvaluateOnNewDocument", { source: STAY_ON_THE_WEB });
 	await view.cdp("Network.enable");
 	const requests: Request[] = [];
 	const pending = new Map<string, Request>();
