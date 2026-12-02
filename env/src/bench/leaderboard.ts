@@ -16,6 +16,7 @@ type Result = {
 	errors: number;
 	avgSteps: number;
 	byKind: Record<string, { solved: number; total: number }>;
+	tasks: { task: string; success: boolean; error: string | null }[];
 };
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}`;
@@ -32,13 +33,39 @@ export async function writeLeaderboard(dir: string): Promise<string> {
 			.filter((r) => r.taskSet === set)
 			.sort((a, b) => b.success - a.success || b.date.localeCompare(a.date));
 		const kinds = [...new Set(rows.flatMap((r) => Object.keys(r.byKind)))].sort();
-		const head = `| # | Policy | Model | Success % | Solved | ${kinds.join(" | ")} | Avg steps | Errors | Date | Commit |`;
-		const rule = `|${" --- |".repeat(10 + kinds.length)}`;
-		const body = rows.map((r, i) => {
-			const perKind = kinds.map((k) => (r.byKind[k] ? `${r.byKind[k].solved}/${r.byKind[k].total}` : "–"));
-			return `| ${i + 1} | ${r.policy} | ${r.model} | **${pct(r.success)}** ± ${pct(r.stdErr)} | ${r.solved}/${r.episodes} | ${perKind.join(" | ")} | ${r.avgSteps.toFixed(1)} | ${r.errors} | ${r.date.slice(0, 10)} | ${r.commit} |`;
-		});
-		return `## Task set ${set}\n\n${head}\n${rule}\n${body.join("\n")}`;
+		const columns = ["#", "Policy", "Model", "Success %", "Solved", ...kinds, "Avg steps", "Errors", "Date", "Commit"];
+		const table = (cols: string[], rows: string[][]) =>
+			[
+				`| ${cols.join(" | ")} |`,
+				`|${cols.map(() => " --- ").join("|")}|`,
+				...rows.map((r) => `| ${r.join(" | ")} |`),
+			].join("\n");
+		const summary = table(
+			columns,
+			rows.map((r, i) => [
+				String(i + 1),
+				r.policy,
+				r.model,
+				`**${pct(r.success)}** ± ${pct(r.stdErr)}`,
+				`${r.solved}/${r.episodes}`,
+				...kinds.map((k) => (r.byKind[k] ? `${r.byKind[k].solved}/${r.byKind[k].total}` : "–")),
+				r.avgSteps.toFixed(1),
+				String(r.errors),
+				r.date.slice(0, 10),
+				`\`${r.commit}\``,
+			]),
+		);
+		const latest = [...new Map(rows.map((r) => [r.model, r])).values()];
+		const taskIds = [...new Set(latest.flatMap((r) => r.tasks.map((t) => t.task)))].sort();
+		const mark = (r: Result, id: string) => {
+			const t = r.tasks.find((x) => x.task === id);
+			return !t ? "–" : t.success ? "✓" : t.error ? "!" : "✗";
+		};
+		const perTask = table(
+			["Task", ...latest.map((r) => `${r.policy} (${r.model.split("@")[0]})`)],
+			taskIds.map((id) => [`\`${id}\``, ...latest.map((r) => mark(r, id))]),
+		);
+		return `## Task set ${set}\n\n${summary}\n\n### Per task\n\n✓ solved · ✗ failed · ! error\n\n${perTask}`;
 	});
 	const out = join(dir, "LEADERBOARD.md");
 	await Bun.write(
