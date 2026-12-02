@@ -29,13 +29,13 @@ def accuracy(net, table, items, device, bs=16) -> float:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="../data/train.jsonl")
+    ap.add_argument("--data", nargs="+", default=["../data/train.jsonl"])
     ap.add_argument("--out", default="../data/musca.pt")
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--val-seed", type=int, default=50)
     args = ap.parse_args()
     device = "cuda"
-    rows = [json.loads(l) for l in Path(args.data).read_text().splitlines()]
+    rows = [json.loads(l) for path in args.data for l in Path(path).read_text().splitlines()]
     vocab = Vocab()
     items = [(r["seed"], tensorize(r, vocab)) for r in rows]
     t0 = time.time()
@@ -43,8 +43,9 @@ def main():
     table = torch.from_numpy(enc.encode(vocab.strings)).to(device)
     table[0] = 0
     print(f"{len(rows)} steps, {len(vocab.strings)} strings embedded in {time.time() - t0:.0f}s")
-    train = [it for s, it in items if s <= args.val_seed]
-    val = [it for s, it in items if s > args.val_seed]
+    held = lambda s: (args.val_seed < s < 1000) or (s >= 1000 and s % 10 == 0)
+    train = [it for s, it in items if not held(s)]
+    val = [it for s, it in items if held(s)]
     net = Net().to(device)
     print(f"{sum(p.numel() for p in net.parameters()) / 1e6:.2f}M parameters; train {len(train)} val {len(val)}")
     opt = torch.optim.AdamW(net.parameters(), lr=3e-4, weight_decay=0.01)

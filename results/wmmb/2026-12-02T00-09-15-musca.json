@@ -1,0 +1,236 @@
+{
+	"benchmark": "WMMB",
+	"taskSet": "full-23t-c6f180",
+	"date": "2026-12-02T00:09:15.691Z",
+	"commit": "cb3e48e-dirty",
+	"policy": "musca",
+	"model": "musca-v2.pt@8e1655a0",
+	"trials": 1,
+	"maxSteps": 12,
+	"success": 0.4782608695652174,
+	"stdErr": 0.10415861863104658,
+	"solved": 11,
+	"episodes": 23,
+	"errors": 0,
+	"avgSteps": 1.4545454545454546,
+	"byKind": {
+		"encyclopedia": {
+			"solved": 4,
+			"total": 6
+		},
+		"video": {
+			"solved": 1,
+			"total": 4
+		},
+		"shop": {
+			"solved": 2,
+			"total": 3
+		},
+		"forum": {
+			"solved": 1,
+			"total": 3
+		},
+		"news": {
+			"solved": 1,
+			"total": 2
+		},
+		"code": {
+			"solved": 1,
+			"total": 2
+		},
+		"docs": {
+			"solved": 1,
+			"total": 2
+		},
+		"search": {
+			"solved": 0,
+			"total": 1
+		}
+	},
+	"tasks": [
+		{
+			"task": "ddg-search",
+			"kind": "search",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "github-issues",
+			"kind": "code",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "github-pulls",
+			"kind": "code",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "hn-comments",
+			"kind": "forum",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "hn-newest",
+			"kind": "forum",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "lobsters-recent",
+			"kind": "forum",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "mdn-search",
+			"kind": "docs",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "news-business",
+			"kind": "news",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "news-section",
+			"kind": "news",
+			"trial": 0,
+			"success": true,
+			"steps": 2,
+			"error": null
+		},
+		{
+			"task": "python-tutorial",
+			"kind": "docs",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "shop-category",
+			"kind": "shop",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "shop-next",
+			"kind": "shop",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "shop-product",
+			"kind": "shop",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "wiki-article",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "wiki-history",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "wiki-main",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "wiki-random",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": true,
+			"steps": 4,
+			"error": null
+		},
+		{
+			"task": "wiki-search",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": true,
+			"steps": 2,
+			"error": null
+		},
+		{
+			"task": "wiki-talk",
+			"kind": "encyclopedia",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		},
+		{
+			"task": "yt-open",
+			"kind": "video",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "yt-play",
+			"kind": "video",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "yt-search",
+			"kind": "video",
+			"trial": 0,
+			"success": false,
+			"steps": 12,
+			"error": null
+		},
+		{
+			"task": "yt-shorts",
+			"kind": "video",
+			"trial": 0,
+			"success": true,
+			"steps": 1,
+			"error": null
+		}
+	]
+}
