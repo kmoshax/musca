@@ -1,6 +1,7 @@
 import type { Frame } from "../chrome";
 import { type Layout, makeLayout, pick, type Rng, rng, shuffle } from "../site";
 import { ACTIONS, NAV, PLACEHOLDERS } from "../vocab";
+import { REAL } from "../real";
 import { KINDS, type Kind } from "./vocab";
 
 export type Entry = {
@@ -37,7 +38,7 @@ function entries(r: Rng, kind: Kind, sections: Labelled[]): Entry[] {
 	const out: Entry[] = [];
 	const p = <T>(xs: readonly T[]) => pick(r, xs);
 	for (let i = 0; out.length < 18 + Math.floor(r() * 30) && i < 400; i++) {
-		const title = KINDS[kind].titles(p);
+		const title = REAL.titles.length && r() < 0.5 ? pick(r, REAL.titles) : KINDS[kind].titles(p);
 		if (seen.has(title)) continue;
 		seen.add(title);
 		out.push({
@@ -57,9 +58,8 @@ function entries(r: Rng, kind: Kind, sections: Labelled[]): Entry[] {
 export function makeContentSite(seed: number, kind: Kind): ContentSite {
 	const r = rng(seed ^ 0xc0de);
 	const v = KINDS[kind];
-	const sections = shuffle(r, v.sections)
-		.slice(0, 4 + Math.floor(r() * 3))
-		.map((label) => ({ slug: slug(label), label }));
+	const labels = [...new Set(shuffle(r, v.sections).map((l) => (REAL.sections.length && r() < 0.4 ? pick(r, REAL.sections) : l)))];
+	const sections = labels.slice(0, 4 + Math.floor(r() * 3)).map((label) => ({ slug: slug(label), label }));
 	const lists = v.lists.map((l) => ({ slug: l.slug, label: pick(r, l.labels) }));
 	const tabs = v.tabs.map((t) => ({ slug: t.slug, label: pick(r, t.labels) }));
 	const name = `${pick(r, v.names)} ${seed % 97}`;
@@ -104,3 +104,6 @@ export function makeContentSite(seed: number, kind: Kind): ContentSite {
 		frame,
 	};
 }
+
+export const homeOrder = (site: ContentSite): Entry[] =>
+	site.kind === "video" ? shuffle(rng(site.seed ^ 0x40e), site.entries) : site.entries;

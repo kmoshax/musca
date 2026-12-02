@@ -35,7 +35,11 @@ def main():
         table[0] = 0
         b = {k: v.to(device) if torch.is_tensor(v) else v for k, v in collate([item]).items()}
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-            best = net(b, table).float().argmax(-1).item()
+            scores = net(b, table).float()
+        tried = b["cands"][..., 4] >= 1
+        if not tried.all():
+            scores = scores.masked_fill(tried, float("-inf"))
+        best = scores.argmax(-1).item()
         return item["keep"][best]
 
     class Handler(BaseHTTPRequestHandler):

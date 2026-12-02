@@ -35,6 +35,12 @@ export function contentExpert(obs: Observation, site: ContentSite, task: Content
 				return search(obs, task.query);
 			case "entry":
 				return entry ? openEntry(obs, site, entry, path) : [];
+			case "first":
+				return path === "/" ? clicks(by(obs, `entry-${task.id}`)) : navigate(obs, "nav-home", "nav-logo");
+			case "find": {
+				const direct = clicks(by(obs, `entry-${task.id}`));
+				return direct.length ? direct : search(obs, task.query);
+			}
 			case "comments": {
 				const direct = clicks(by(obs, `comments-${task.id}`));
 				if (direct.length) return direct;

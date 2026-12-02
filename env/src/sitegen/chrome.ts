@@ -1,6 +1,7 @@
 import { esc, type Ui } from "./render";
 import { type Layout, pick, rng, type Site, shuffle } from "./site";
 import type { Session } from "./state";
+import { REAL } from "./real";
 import { CATEGORIES, COOKIE, FOOTER, POPUP, SOCIAL } from "./vocab";
 
 export type Chrome = ReturnType<typeof chrome>;
@@ -124,11 +125,14 @@ export function chrome(site: Frame, u: Ui) {
 					.join(""),
 			),
 		).join("");
+		const extra = REAL.links.length
+			? u.block("div", Array.from({ length: 6 }, () => u.link(pick(keep, REAL.links), `${b}/`)).join(""))
+			: "";
 		const social = SOCIAL.filter(() => keep() < 0.7)
 			.map((s) => u.icon(s, { href: "#" }))
 			.join("");
 		const news = `<div><input${u.attrs({ placeholder: "Your email", "aria-label": "Newsletter email" })}>${u.button(words.subscribe, {})}</div>`;
-		return u.block("footer", `${cols}${social}${news}<p>© 2026 ${esc(site.name)}. All rights reserved.</p>`, {
+		return u.block("footer", `${cols}${extra}${social}${news}<p>© 2026 ${esc(site.name)}. All rights reserved.</p>`, {
 			style: "display:flex;flex-wrap:wrap;gap:16px;padding:16px;margin-top:24px;border-top:1px solid #ddd",
 		});
 	};

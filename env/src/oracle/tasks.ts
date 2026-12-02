@@ -34,7 +34,7 @@ function fieldValue(r: Rng, site: Site, key: string): string {
 function sample(r: Rng, site: Site): Task {
 	const unique = site.items.filter((it) => site.items.filter((x) => x.name === it.name).length === 1);
 	const kind = pick(r, ["signin", "search", "save", "create", "toggle"] as const);
-	if (kind === "search") return { kind, query: pick(r, [...ADJECTIVES, ...NOUNS]) };
+	if (kind === "search") return { kind, query: r() < 0.5 ? pick(r, site.items).name : pick(r, [...ADJECTIVES, ...NOUNS]) };
 	if (kind === "save" && unique.length) return { kind, item: pick(r, unique) };
 	if (kind === "create") {
 		const keys = site.fields.filter((f) => f.required || r() < 0.4).map((f) => f.key);

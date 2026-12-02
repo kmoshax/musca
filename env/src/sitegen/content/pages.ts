@@ -1,9 +1,10 @@
 import type { Chrome } from "../chrome";
 import { esc, type Ui } from "../render";
+import { REAL } from "../real";
 import { pick, type Rng, shuffle } from "../site";
 import type { Session } from "../state";
 import { ACTIONS, PLACEHOLDERS } from "../vocab";
-import type { ContentSite, Entry, SiteAction } from "./site";
+import { type ContentSite, type Entry, homeOrder, type SiteAction } from "./site";
 
 const IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'/%3E";
 const LOREM = [
@@ -119,12 +120,13 @@ export function contentPages(site: ContentSite, r: Rng, u: Ui, c: Chrome) {
 				.map((a) => action(a, e, acted(sess, a.name, e)))
 				.join("")}${commentsLink(e, site.comments)}${u.block("h2", "Up next")}${feed(upNext, sess)}`;
 		}
-		return `<p>By ${esc(e.author)}</p>${paragraphs}${actions}${commentsLink(e, site.comments)}`;
+		const decoys = REAL.buttons.length ? shuffle(r, REAL.buttons).slice(0, 3).map((d) => u.button(d, {})).join("") : "";
+		return `<p>By ${esc(e.author)}</p>${paragraphs}${actions}${decoys}${commentsLink(e, site.comments)}`;
 	};
 
 	return {
 		home: (sess: Session) => {
-			const list = site.kind === "video" ? shuffle(r, site.entries) : site.entries;
+			const list = homeOrder(site);
 			const heading =
 				site.kind === "wiki"
 					? `<p>Welcome to ${esc(site.name)}, the free encyclopedia.</p>${u.block("h2", "From today's featured articles")}`

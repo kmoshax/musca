@@ -1,6 +1,6 @@
 import { pick, type Rng } from "../site";
 import type { Session } from "../state";
-import type { ContentSite, Entry } from "./site";
+import { type ContentSite, type Entry, homeOrder } from "./site";
 import { KINDS } from "./vocab";
 
 export type ContentTask =
@@ -10,6 +10,8 @@ export type ContentTask =
 	| { kind: "random" }
 	| { kind: "search"; query: string }
 	| { kind: "entry"; id: number; title: string }
+	| { kind: "first"; id: number; title: string }
+	| { kind: "find"; query: string; id: number; title: string }
 	| { kind: "comments"; id: number; title: string; top: boolean }
 	| { kind: "tab"; id: number; title: string; slug: string; label: string }
 	| { kind: "act"; id: number; title: string; action: string; label: string; login: boolean };
@@ -20,19 +22,17 @@ const needsLogin = (t: ContentTask) => t.kind === "act" && t.login;
 
 function sample(r: Rng, site: ContentSite): { task: ContentTask; start?: string } {
 	const e = pick(r, site.entries);
+	const words = e.title.split(" ");
+	const from = Math.floor(r() * words.length);
+	const query = words.slice(from, from + 1 + Math.floor(r() * 4)).join(" ");
+	const first = homeOrder(site)[0] as Entry;
 	const options: (() => { task: ContentTask; start?: string })[] = [
 		() => ({ task: { kind: "home" }, start: `/e/${e.id}` }),
-		() => ({
-			task: {
-				kind: "search",
-				query:
-					pick(
-						r,
-						e.title.split(" ").filter((w) => w.length > 3),
-					) ?? e.title,
-			},
-		}),
+		() => ({ task: { kind: "search", query } }),
+		() => ({ task: { kind: "search", query } }),
 		() => ({ task: { kind: "entry", id: e.id, title: e.title } }),
+		() => ({ task: { kind: "first", id: first.id, title: first.title }, start: "/" }),
+		() => ({ task: { kind: "find", query: e.title, id: e.id, title: e.title } }),
 	];
 	if (site.sections.length) options.push(() => ({ task: { kind: "section", ...pick(r, site.sections) } }));
 	const lists = site.lists.filter((l) => l.slug !== "random");
@@ -78,6 +78,10 @@ function phrase(r: Rng, site: ContentSite, task: ContentTask, onEntry: boolean):
 				`Open "${task.title}"`,
 				`Read the ${noun} about ${task.title}`,
 			]);
+		case "first":
+			return pick(r, [`Open the first ${noun}`, `Open the top ${noun}`, `Show me the first ${noun} on the page`]);
+		case "find":
+			return pick(r, [`Find the ${noun} about ${task.query} and open it`, `Search for ${task.query} and open the first result`, `Open the ${noun} about ${task.query}`]);
 		case "comments":
 			return task.top
 				? pick(r, [`Open the comments of the top ${noun}`, `Show the discussion on the first ${noun}`])
@@ -119,6 +123,8 @@ export function contentAchieved(task: ContentTask, s: Session): boolean {
 		case "search":
 			return s.lastQuery === task.query.toLowerCase();
 		case "entry":
+		case "first":
+		case "find":
 			return s.path === `/e/${task.id}`;
 		case "comments":
 			return s.path === `/e/${task.id}/comments`;
