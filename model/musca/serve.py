@@ -16,6 +16,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="../data/musca.pt")
     ap.add_argument("--port", type=int, default=4930)
+    ap.add_argument("--without", nargs="*", default=[], choices=["box", "covered"])
     args = ap.parse_args()
     device = "cuda"
     enc = Encoder(device)
@@ -26,6 +27,10 @@ def main():
     def choose(step: dict) -> int:
         vocab = Vocab()
         item = tensorize(step, vocab)
+        if "box" in args.without:
+            item["box"].zero_()
+        if "covered" in args.without:
+            item["flags"][:, 4] = 0
         table = torch.from_numpy(enc.encode(vocab.strings)).to(device)
         table[0] = 0
         b = {k: v.to(device) if torch.is_tensor(v) else v for k, v in collate([item]).items()}

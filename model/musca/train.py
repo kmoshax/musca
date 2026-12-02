@@ -33,11 +33,17 @@ def main():
     ap.add_argument("--out", default="../data/musca.pt")
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--val-seed", type=int, default=50)
+    ap.add_argument("--without", nargs="*", default=[], choices=["box", "covered"])
     args = ap.parse_args()
     device = "cuda"
     rows = [json.loads(l) for path in args.data for l in Path(path).read_text().splitlines()]
     vocab = Vocab()
     items = [(r["seed"], tensorize(r, vocab)) for r in rows]
+    for _, it in items:
+        if "box" in args.without:
+            it["box"].zero_()
+        if "covered" in args.without:
+            it["flags"][:, 4] = 0
     t0 = time.time()
     enc = Encoder(device)
     table = torch.from_numpy(enc.encode(vocab.strings)).to(device)
